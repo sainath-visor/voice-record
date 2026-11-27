@@ -1,0 +1,55 @@
+import type { Student } from "../types";
+import { similarity } from "./match";
+
+export interface Segment { spokenName: string; text: string }
+
+// Words that can sit next to "scored" or "is" but are never a student's name.
+const STOP = new Set(("a an the and but also he she they his her their him them it its is are was were has have had who whom which that this these those today yesterday " +
+  "i we you my our your class section grade standard test unit exam paper quiz assignment periodic weekly mid term final annual maths math mathematics science english hindi social studies " +
+  "subject marks mark total maximum max out of in on at to for with from by as scored score got gets obtained secured good very excellent great weak strong well needs need improve improved " +
+  "performance student students next then now okay ok so evaluated checked everyone all both some one no not sorry actually wait number absent present homework overall " +
+  "parent parents mother father meeting spoke talked discussion teacher sir madam mam ptm concern concerns follow action feedback progress " +
+  "ke ko ne ki ka hai hain tha thi mein me se aur lekin magar par bhi toh yeh woh uska uski unka usne accha achha acha acchi achhi bahut kamzor aaye aaya mile mila " +
+  "algebra geometry fractions grammar reading writing handwriting spelling comprehension arithmetic physics chemistry biology history geography civics he's she's keep keeps overall also however " +
+  "nahi nahin haan bas " +
+  "solving problem skills concept concepts participation attention focus practice practise more really quite").split(" "));
+
+// What typically follows a name when a teacher starts talking about a new student.
+const TRIGGER = /^[\s,:-]*(?:(?:has\s+)?(?:scored|got|gets|obtained|secured|received)\b|(?:is|was)\s+absent\b|absent\b|ke\b|ko\b|ne\b|\d{1,3}(?:\.\d)?\b(?!\s*(?:th|st|nd|rd)))/i;
+
+export function findSegments(text: string, roster: Student[]): { header: string; segments: Segment[] } {
+  const tokens = [...text.matchAll(/[A-Za-z][A-Za-z']*/g)].map((m) => ({ word: m[0].replace(/'s$/, ""), start: m.index!, end: m.index! + m[0].length }));
+  const firsts = new Map(roster.map((r) => [r.name.split(" ")[0].toLowerCase(), r.name]));
+  const surnames = new Set(roster.map((r) => r.name.split(" ").slice(1).join(" ").toLowerCase()));
+  const mentions: { name: string; start: number; end: number }[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const { word, start } = tokens[i];
+    let end = tokens[i].end;
+    const lower = word.toLowerCase();
+    if (lower.length < 3 || STOP.has(lower)) continue;
+    const exact = firsts.has(lower);
+    const next = tokens[i + 1];
+    let name = word;
+    let hasSurname = false;
+    if (next && /^\s+$/.test(text.slice(end, next.start))) {
+      const nl = next.word.toLowerCase();
+      const fuzzySurname = !STOP.has(nl) && /^[A-Z]/.test(next.word) && [...surnames].some((s) => similarity(s, nl) >= 0.9);
+      if (surnames.has(nl) || fuzzySurname) { name = `${word} ${next.word}`; end = next.end; hasSurname = true; }
+    }
+    const triggered = TRIGGER.test(text.slice(end));
+    const startsSentence = /(^|[.!?]\s*)$/.test(text.slice(0, start));
+    const fuzzy = !exact && /^[A-Z]/.test(word) && startsSentence &&
+      [...firsts.keys()].some((f) => similarity(f, lower) >= 0.86);
+    // Unknown names are still captured (and flagged) when speech clearly introduces a student.
+    if (!(exact || triggered || fuzzy || (hasSurname && startsSentence))) continue;
+    mentions.push({ name, start, end });
+    if (hasSurname) i++;
+  }
+
+  const segments = mentions.map((m, i) => ({
+    spokenName: m.name,
+    text: text.slice(m.end, mentions[i + 1]?.start ?? text.length).trim(),
+  }));
+  return { header: mentions.length ? text.slice(0, mentions[0].start) : text, segments };
+}
