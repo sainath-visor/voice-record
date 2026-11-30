@@ -4,6 +4,11 @@ services:
     ports:
       - "${APP_PORT:-3000}:3000"
     environment:
-      # Optional. The app starts and works without it.
+      # Optional. The app starts and works without any of these.
+      # STT provider: gemini | deepgram | whisper (default: browser Web Speech API)
+      STT_PROVIDER: ${STT_PROVIDER:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_WHISPER_MODEL: ${OPENAI_WHISPER_MODEL:-}

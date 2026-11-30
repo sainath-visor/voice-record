@@ -98,4 +98,3 @@ The tests cover the parser, name matching, missing-detail inputs, corrections, s
 - Recognition accuracy has not been measured on real classroom audio
 - Chrome's speech recognition may send audio to Google. With a key, audio, transcript and class names go to Gemini. Real student use needs consent and DPDP Act compliance
 
-Docs: [PRD](docs/PRD.md) · [Plan](docs/PLAN.md)
