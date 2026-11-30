@@ -1,4 +1,4 @@
-export type Role = "teacher" | "admin" | "parent";
+
 export type ActivityId = "assessment" | "ptm";
 
 export interface Student { id: string; name: string; className: string; section: string; rollNo: number }
@@ -8,11 +8,13 @@ export interface AssessmentRecord {
   strengths: string[]; improvements: string[]; observations: string[];
 }
 export interface MeetingFields {
-  progress: string[]; strengths: string[]; concerns: string[]; feedback: string[]; actions: string[]; followUps: string[];
+  home: string[]; progress: string[]; strengths: string[]; concerns: string[]; feedback: string[]; actions: string[]; followUps: string[];
 }
 export interface Meeting extends MeetingFields { id: string; studentId: string; date: string }
 
-export interface Context { className?: string; section?: string; subject?: string; title?: string; maxMarks?: number }
+export interface Context { className?: string; section?: string; subject?: string; title?: string; maxMarks?: number;
+  /** the class was not said; it was worked out from who was named */
+  classFromNames?: boolean }
 
 /** What a parser (rules or AI) hears. It never decides which student record a name belongs to. */
 export interface HeardStudent {
@@ -26,20 +28,47 @@ export interface Match { status: MatchStatus; studentId: string | null; candidat
 /** One editable review card. */
 export interface Row extends HeardStudent { key: string; match: Match }
 
+export type Speaker = "Teacher" | "Parent";
+export interface Turn { speaker: Speaker; text: string }
+
+/** One capture session: what was said, what the teacher typed, and the organised result. */
 export interface Draft {
+  id: string;
+  updatedAt: string;
+  /** demo mode only: which example this note uses and how many stretches of it have played */
+  demoFlow?: string;
+  demoRound: number;
+  /** things said on the summary screen. Kept apart so instructions never mix into the transcript. */
+  answers: string[];
+  /** students already saved from this note; the rest are still waiting */
+  savedIds: string[];
+  kind: "class" | "meeting";
+  activity: ActivityId;
+  stage: "record" | "review";
+  /** class updates: everything said */
   transcript: string;
-  activity: ActivityId | "auto";
-  stage: "record" | "ask" | "review";
+  /** parent meetings: everything said, by speaker */
+  turns: Turn[];
   context: Context;
   rows: Row[];
   meeting: MeetingFields;
+  /** remarks that belong to no single student, so nothing said is lost */
+  general: string[];
   engine: "rules" | "ai";
-  heard: HeardStudent[];
+  /** the words the summary was built from */
+  organised: string;
+  /** cards whose missing marks the teacher chose to leave empty */
+  skipped: string[];
 }
 
-export interface Settings { teacher: string; classes: string[]; subjects: string[]; language: string; setupDone: boolean }
+/** The saved source behind records, so the original words are never lost. */
+export interface Session { id: string; date: string; kind: Draft["kind"]; title: string; transcript: string; general: string[]; studentIds: string[] }
+
+export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; language: string; demo: boolean }
 
 export interface Data {
   version: number; settings: Settings; students: Student[]; assessments: Assessment[];
-  records: AssessmentRecord[]; meetings: Meeting[]; draft: Draft | null;
+  records: AssessmentRecord[]; meetings: Meeting[]; sessions: Session[];
+  /** unfinished notes. Starting a new one never removes another. */
+  drafts: Draft[];
 }

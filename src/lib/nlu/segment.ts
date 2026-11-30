@@ -17,7 +17,9 @@ const STOP = new Set(("a an the and but also he she they his her their him them 
 // What typically follows a name when a teacher starts talking about a new student.
 const TRIGGER = /^[\s,:-]*(?:(?:has\s+)?(?:scored|got|gets|obtained|secured|received)\b|(?:is|was)\s+absent\b|absent\b|ke\b|ko\b|ne\b|\d{1,3}(?:\.\d)?\b(?!\s*(?:th|st|nd|rd)))/i;
 
-export function findSegments(text: string, roster: Student[]): { header: string; segments: Segment[] } {
+export function findSegments(text: string, roster: Student[], ignore: string[] = []): { header: string; segments: Segment[] } {
+  // words in the teacher's own subject names are never students
+  const skip = new Set(ignore.flatMap((s) => s.toLowerCase().split(/\s+/)));
   const tokens = [...text.matchAll(/[A-Za-z][A-Za-z']*/g)].map((m) => ({ word: m[0].replace(/'s$/, ""), start: m.index!, end: m.index! + m[0].length }));
   const firsts = new Map(roster.map((r) => [r.name.split(" ")[0].toLowerCase(), r.name]));
   const surnames = new Set(roster.map((r) => r.name.split(" ").slice(1).join(" ").toLowerCase()));
@@ -27,7 +29,7 @@ export function findSegments(text: string, roster: Student[]): { header: string;
     const { word, start } = tokens[i];
     let end = tokens[i].end;
     const lower = word.toLowerCase();
-    if (lower.length < 3 || STOP.has(lower)) continue;
+    if (lower.length < 3 || STOP.has(lower) || (skip.has(lower) && !firsts.has(lower))) continue;
     const exact = firsts.has(lower);
     const next = tokens[i + 1];
     let name = word;

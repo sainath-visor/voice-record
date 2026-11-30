@@ -1,12 +1,8 @@
+const soon = (code: string, name: string) => ({ code, label: `${name} (to be released soon)`, ready: false });
+
 export const LANGUAGES = [
-  { code: "en-IN", label: "English (India), Hinglish" },
-  { code: "hi-IN", label: "हिन्दी (Hindi)" },
-  { code: "mr-IN", label: "मराठी (untested)" },
-  { code: "bn-IN", label: "বাংলা (untested)" },
-  { code: "ta-IN", label: "தமிழ் (untested)" },
-  { code: "te-IN", label: "తెలుగు (untested)" },
-  { code: "kn-IN", label: "ಕನ್ನಡ (untested)" },
-  { code: "ml-IN", label: "മലയാളം (untested)" },
-  { code: "gu-IN", label: "ગુજરાતી (untested)" },
-  { code: "pa-IN", label: "ਪੰਜਾਬੀ (untested)" },
+  { code: "en-IN", label: "English (India), Hinglish", ready: true },
+  { code: "hi-IN", label: "हिन्दी (Hindi)", ready: true },
+  soon("mr-IN", "मराठी"), soon("bn-IN", "বাংলা"), soon("ta-IN", "தமிழ்"), soon("te-IN", "తెలుగు"),
+  soon("kn-IN", "ಕನ್ನಡ"), soon("ml-IN", "മലയാളം"), soon("gu-IN", "ગુજરાતી"), soon("pa-IN", "ਪੰਜਾਬੀ"),
 ];

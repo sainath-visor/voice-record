@@ -1,7 +1,8 @@
 // Every classroom activity plugs in here. Attendance or class observations would add
 // an entry with its own readiness rule and save step; capture and storage stay the same.
-import type { ActivityId, Data, Draft } from "../types";
+import type { ActivityId, Data, Draft, Row } from "../types";
 import { rowIssues } from "../nlu/review";
+import { formatTurns } from "../nlu/conversation";
 
 export interface Activity {
   id: ActivityId;
@@ -9,48 +10,84 @@ export interface Activity {
   hint: string;
   example: string;
   blockers: (draft: Draft) => string[];
-  save: (data: Data, draft: Draft, today: string) => { data: Data; message: string; studentIds: string[] };
+  save: (data: Data, draft: Draft, today: string) => { data: Data; message: string; studentIds: string[]; remaining: Draft | null };
 }
 
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Keeps the original words beside whatever they produced. */
+function keepSource(data: Data, draft: Draft, today: string, title: string, studentIds: string[]): Data["sessions"] {
+  return [...data.sessions, { id: uid("N"), date: today, kind: draft.kind, title, transcript: [draft.kind === "meeting" ? formatTurns(draft.turns) : draft.transcript, ...(draft.answers.length ? ["", "Added on the summary screen:", ...draft.answers] : [])].join("\n"), general: draft.general, studentIds }];
+}
+
+export interface SavePlan {
+  /** cards that can be saved now */
+  ready: Row[];
+  /** cards that stay in the draft, because saving them could put wrong data on a student */
+  held: { row: Row; reason: string }[];
+  /** details left empty, and what happens to them. None of these stop a save. */
+  gaps: string[];
+}
+
+export function savePlan(d: Draft): SavePlan {
+  const ready: Row[] = [], held: SavePlan["held"] = [];
+  for (const row of d.rows) {
+    const problem = rowIssues(row, d.rows, d.context).find((i) => i.level === "block");
+    if (problem || !row.match.studentId) held.push({ row, reason: problem?.text ?? "Student not chosen." });
+    else ready.push(row);
+  }
+  const gaps: string[] = [];
+  if (!d.context.title?.trim()) gaps.push("No test name: it will be saved as “Untitled test”.");
+  if (!d.context.subject) gaps.push("No subject: it will be saved under “General”.");
+  if (ready.some((r) => r.marks !== null && !r.maxMarks) && !d.context.maxMarks) gaps.push("No total marks: marks are saved without a percentage.");
+  const unmarked = ready.filter((r) => !r.absent && r.marks === null).length;
+  if (unmarked && ready.some((r) => r.marks !== null)) gaps.push(`${unmarked} student${unmarked > 1 ? "s have" : " has"} no marks: only their feedback is saved.`);
+  return { ready, held, gaps };
+}
 
 const assessment: Activity = {
   id: "assessment",
   label: "Student assessment",
   hint: "Say the class, subject and test, then each student's marks and feedback.",
   example: "Class 8 section A, Mathematics, Unit Test 2. Rahul scored 18 out of 25. He is good at algebra but needs to improve geometry. Priya scored 22. Excellent performance and good problem solving skills.",
-  blockers: (d) => {
-    if (!d.rows.length) return ["No students yet."];
-    const missing: string[] = [];
-    if (!d.context.title?.trim()) missing.push("Enter the assessment name.");
-    if (!d.context.maxMarks && d.rows.some((r) => r.marks !== null && r.maxMarks === null)) missing.push("Enter the maximum marks.");
-    else if (!d.context.maxMarks && !d.rows.some((r) => r.maxMarks)) missing.push("Enter the maximum marks.");
-    return [...missing, ...new Set(d.rows.flatMap((r) => rowIssues(r, d.rows, d.context).filter((i) => i.level === "block").map((i) => `${r.spokenName}: ${i.text}`)))];
-  },
+  // only one thing stops a save: there is no card that can safely go to a student
+  blockers: (d) => (savePlan(d).ready.length ? [] : [d.rows.length ? "Choose at least one student to save." : "No students yet."]),
   save: (data, draft, today) => {
+    const { ready, held } = savePlan(draft);
     const c = draft.context;
-    const same = data.assessments.find((a) => a.className === c.className && a.section === c.section && a.subject === c.subject && a.title.toLowerCase() === c.title!.toLowerCase());
-    const target = same ?? { id: uid("A"), className: c.className!, section: c.section!, subject: c.subject!, title: c.title!, maxMarks: c.maxMarks ?? draft.rows.find((r) => r.maxMarks)!.maxMarks!, date: today };
-    const ids = draft.rows.map((r) => r.match.studentId!);
-    const incoming = draft.rows.map((r) => {
-      const old = data.records.find((x) => x.assessmentId === target.id && x.studentId === r.match.studentId);
-      const merge = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])];
+    const subject = c.subject ?? "General";
+    // an unnamed test gets a unique name, so it can never overwrite another unnamed one
+    const title = c.title?.trim() || `Untitled test (${new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" })})`;
+    const student = (r: Row) => data.students.find((s) => s.id === r.match.studentId)!;
+    const merge = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])];
+    let assessments = data.assessments, records = data.records;
+    // records belong to the class each student is in
+    for (const key of new Set(ready.map((r) => `${student(r).className}-${student(r).section}`))) {
+      const [className, section] = key.split("-");
+      const rows = ready.filter((r) => `${student(r).className}-${student(r).section}` === key);
+      const same = assessments.find((a) => a.className === className && a.section === section && a.subject === subject && a.title.toLowerCase() === title.toLowerCase());
+      // a total of 0 means "not given"
+      const maxMarks = c.maxMarks ?? same?.maxMarks ?? rows.find((r) => r.maxMarks)?.maxMarks ?? 0;
+      const target = { ...(same ?? { id: uid("A"), className, section, subject, title, date: today }), maxMarks };
+      assessments = same ? assessments.map((a) => (a.id === same.id ? target : a)) : [...assessments, target];
+      const ids = rows.map((r) => r.match.studentId!);
       // adding to a saved test never erases earlier marks or feedback
-      return {
-        id: old?.id ?? uid("R"), assessmentId: target.id, studentId: r.match.studentId!,
-        marks: r.absent ? null : r.marks ?? old?.marks ?? null, absent: r.absent,
-        strengths: merge(old?.strengths, r.strengths), improvements: merge(old?.improvements, r.improvements), observations: merge(old?.observations, r.observations),
-      };
-    });
-    const updatedTarget = { ...target, maxMarks: c.maxMarks ?? target.maxMarks };
+      const incoming = rows.map((r) => {
+        const old = records.find((x) => x.assessmentId === target.id && x.studentId === r.match.studentId);
+        return { id: old?.id ?? uid("R"), assessmentId: target.id, studentId: r.match.studentId!, marks: r.absent ? null : r.marks ?? old?.marks ?? null, absent: r.absent,
+          strengths: merge(old?.strengths, r.strengths), improvements: merge(old?.improvements, r.improvements), observations: merge(old?.observations, r.observations) };
+      });
+      records = [...records.filter((x) => !(x.assessmentId === target.id && ids.includes(x.studentId))), ...incoming];
+    }
+    const ids = ready.map((r) => r.match.studentId!);
+    // whatever was held back stays as a draft, with the same test details so it joins this test later
+    const remaining: Draft | null = held.length
+      ? { ...draft, stage: "review", context: { ...c, subject: c.subject, title }, rows: held.map((h) => h.row), savedIds: [...draft.savedIds, ...ids], updatedAt: new Date().toISOString() }
+      : null;
     return {
-      studentIds: ids,
-      message: `Saved ${ids.length} student record${ids.length > 1 ? "s" : ""} for ${target.subject}, ${target.title}.`,
-      data: {
-        ...data,
-        assessments: same ? data.assessments.map((a) => (a.id === same.id ? updatedTarget : a)) : [...data.assessments, updatedTarget],
-        records: [...data.records.filter((x) => !(x.assessmentId === target.id && ids.includes(x.studentId))), ...incoming],
-      },
+      studentIds: ids, remaining,
+      message: `Saved ${ids.length} student record${ids.length > 1 ? "s" : ""} for ${subject}, ${title}.`,
+      data: { ...data, assessments, records, sessions: keepSource(data, draft, today, `${subject} · ${title}`, ids) },
     };
   },
 };
@@ -68,7 +105,7 @@ const ptm: Activity = {
   },
   save: (data, draft, today) => {
     const studentId = draft.rows[0].match.studentId!;
-    return { studentIds: [studentId], message: "Meeting summary saved.", data: { ...data, meetings: [...data.meetings, { id: uid("M"), studentId, date: today, ...draft.meeting }] } };
+    return { studentIds: [studentId], remaining: null, message: "Meeting summary saved.", data: { ...data, sessions: keepSource(data, draft, today, "Parent meeting", [studentId]), meetings: [...data.meetings, { id: uid("M"), studentId, date: today, ...draft.meeting }] } };
   },
 };
 

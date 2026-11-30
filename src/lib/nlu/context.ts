@@ -21,10 +21,13 @@ const TITLES: [RegExp, string][] = [
 
 const ROMAN: Record<string, string> = { vii: "7", viii: "8", ix: "9" };
 
-export function parseContext(text: string): Context {
+/** A subject the teacher added themselves, as it would be spoken. */
+const spoken = (subject: string) => new RegExp(`(?<![\\p{L}\\p{N}])${subject.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}\\p{N}])`, "iu");
+
+export function parseContext(text: string, mySubjects: string[] = []): Context {
   const ctx: Context = {};
-  const cls = text.match(/\b(?:class|grade|standard|std)\.?\s*(\d{1,2}|viii|vii|ix)(?:th|st|nd|rd)?(?!\d)(?:[\s,-]*(?:section\s*)([a-d])\b|[\s-]*([A-D])\b(?!\s+[a-z]+\s+student))?/i)
-    ?? text.match(/\b([789])(?:th)\b(?:[\s,-]*(?:section\s*)?([a-d])\b)?/i);
+  const cls = text.match(/\b(?:class|grade|standard|std)\.?\s*(\d{1,2}|viii|vii|ix)(?:th|st|nd|rd)?(?!\d)(?:[\s,-]*(?:section\s*)([a-f])\b|[\s-]*([A-F])\b(?!\s+[a-z]+\s+student))?/i)
+    ?? text.match(/\b([6-9]|1[0-2])(?:th)\b(?:[\s,-]*(?:section\s*)?([a-f])\b)?/i);
   if (cls) {
     ctx.className = ROMAN[cls[1].toLowerCase()] ?? cls[1];
     // a bare letter only counts when capitalised, so "class 8 a test" is not section A
@@ -34,10 +37,12 @@ export function parseContext(text: string): Context {
     const section = cls[2] ?? (cls[3] && (cls[3] === cls[3].toUpperCase() || clearlySection) ? cls[3] : undefined);
     if (section) ctx.section = section.toUpperCase();
   }
-  const sec = text.match(/\bsection\s*([a-d])\b/i);
+  const sec = text.match(/\bsection\s*([a-f])\b/i);
   if (sec) ctx.section = sec[1].toUpperCase();
-  const subject = SUBJECTS.map(([name, re]) => ({ name, at: text.search(re) }))
-    .filter((s) => s.at >= 0).sort((a, b) => a.at - b.at)[0];
+  // the teacher's own subjects count too; at the same spot the longer name wins ("Computer Science" over "Science")
+  const known: [string, RegExp][] = [...SUBJECTS, ...mySubjects.filter((m) => !SUBJECTS.some(([n]) => n === m)).map((m): [string, RegExp] => [m, spoken(m)])];
+  const hits = known.map(([name, re]) => { const m = text.match(re); return m ? { name, at: m.index!, end: m.index! + m[0].length } : null; }).filter((h) => h !== null);
+  const subject = hits.filter((h) => !hits.some((o) => o !== h && o.at <= h.at && o.end >= h.end && o.end - o.at > h.end - h.at)).sort((a, b) => a.at - b.at)[0];
   if (subject) ctx.subject = subject.name;
   for (const [re, label] of TITLES) {
     const m = text.match(re);

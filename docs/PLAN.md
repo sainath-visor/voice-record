@@ -96,3 +96,29 @@ Next.js 15 (App Router) + TypeScript + Tailwind, Recharts for trends, Vitest for
 - Trend charts are a small SVG component, so Recharts was not added.
 - No Playwright suite. The browser journey was checked by hand at phone width. Vitest covers the parser, saving and the AI routes.
 - Real microphone recognition and live Gemini calls still need checking on a real device with a real key.
+
+## Revision 2: Voca (27 Nov 2026)
+Feedback on version 1: not mobile-first enough, and starting by voice was unclear.
+- Renamed to Voca. Teacher only. Three screens: Home, Students, Settings.
+- Home is the voice journey: one tap, talk, hands-free spoken questions, summary, "save".
+- New visual style from the supplied references.
+This replaces the screens and role switcher described above.
+- Later the same day: all spoken output and automatic mic opening were removed. Missing details are on-screen inputs; voice is optional. This replaces the spoken questions described above.
+
+## Revision 3: UI feedback (27 Nov 2026)
+Logo instead of tagline; plainer Home copy; no examples link or technical notices; one card style on every page; every tappable card and number shows its data. Typing appears only if the mic fails.
+
+## Revision 4: one note screen (27 Nov 2026)
+The Organise step, the one-question-at-a-time screens and the separate listening and summary screens are replaced by one note screen with Transcript, My notes and Summary tabs. Gaps are filled on the cards or by one recording. Parent meetings are captured as a two-speaker conversation. All sizes reduced.
+
+## Revision 5 (27 Nov 2026)
+Demo example picker (ten examples), one meeting-summary layout, and one voice screen for filling all gaps in a single recording. Per-field voice removed.
+
+## Revision 6 (27 Nov 2026)
+My notes removed (two tabs: Transcript, Summary). Summary created on Done only. Every card editable with a link to its words. Continue transcript updates the summary and keeps edits.
+
+## Revision 7 (27 Nov 2026)
+Multiple automatic drafts; class inferred from named students; voice-first missing-details panel on top of the summary and voice-first editors; recording-screen typing box removed except when the mic fails.
+
+## Revision 8 (27 Nov 2026)
+New logo and tab icon. Partial save: ready students are saved at any time; unsafe cards stay in the draft; optional details never block.

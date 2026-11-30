@@ -15,7 +15,7 @@ export function history(data: Data, studentId: string): Point[] {
   const byId = new Map(data.assessments.map((a) => [a.id, a]));
   return data.records.filter((r) => r.studentId === studentId).flatMap((r) => {
     const a = byId.get(r.assessmentId);
-    return a ? [{ recordId: r.id, subject: a.subject, title: a.title, date: a.date, max: a.maxMarks, marks: r.marks, percent: r.marks === null ? null : Math.round((r.marks / a.maxMarks) * 100), record: r }] : [];
+    return a ? [{ recordId: r.id, subject: a.subject, title: a.title, date: a.date, max: a.maxMarks, marks: r.marks, percent: r.marks === null || !a.maxMarks ? null : Math.round((r.marks / a.maxMarks) * 100), record: r }] : [];
   }).sort((x, y) => x.date.localeCompare(y.date));
 }
 
@@ -78,4 +78,21 @@ export function commonDifficulties(data: Data, students: Student[]) {
     }
   }
   return [...counts.values()].map((e) => ({ topic: e.topic, subject: e.subject, count: e.students.size })).sort((a, b) => b.count - a.count);
+}
+
+/** Average percentage per assessment name, oldest first. Used for the trend line. */
+export function testTrend(points: Point[]) {
+  const groups = new Map<string, { label: string; date: string; values: number[] }>();
+  for (const p of points) {
+    if (p.percent === null) continue;
+    const g = groups.get(p.title) ?? { label: p.title, date: p.date, values: [] };
+    g.values.push(p.percent);
+    if (p.date > g.date) g.date = p.date;
+    groups.set(p.title, g);
+  }
+  return [...groups.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-5).map((g) => ({ label: g.label, value: average(g.values)! }));
+}
+
+export function studentsWithDifficulty(data: Data, students: Student[], subject: string, topic: string) {
+  return students.filter((s) => history(data, s.id).some((p) => p.subject === subject && p.record.improvements.flatMap(topicsIn).includes(topic)));
 }

@@ -1,0 +1,34 @@
+// A parent meeting is a two-way conversation. Who said a line changes where it belongs.
+import type { MeetingFields, Turn } from "../types";
+import { normalise } from "./index";
+import { emptyMeeting } from "./ptm";
+
+const SMALL_TALK = /^(?:(?:good (?:morning|afternoon|evening)|namaste|hello|hi|thank(?:s| you)|welcome|please sit|yes|sure|ok(?:ay)?|ji|haan|of course|that's good|that is good|that's nice|no problem|bye)[\s,.!]*(?:ma'?am|sir|so much|very much|for coming(?: in)?)?[\s,.!]*)+$/i;
+export const FOLLOW_UP = /\b(follow[\s-]?up|meet again|next meeting|review (?:again|this|after|in)|check (?:again|back)|(?:let's|we will|we'll) (?:meet|talk|review|speak)|after (?:\d+|two|a) (?:weeks?|months?)|next (?:week|month))\b/i;
+export const ACTION = /\b(we will|we'll|i will|i'll|let's|let us|we agree|agreed|we can do that|from today|karenge|karungi|karunga)\b/i;
+const CONCERN = /\b(worr\w*|concern\w*|problem|issue|difficult\w*|struggl\w*|not (?:studying|sleeping|eating|doing|interested)|too much|screen|mobile|phone|tv|stress\w*|scared|afraid|complain\w*|chinta|pareshan|dikkat)\b/i;
+const ADVICE = /\b(i (?:suggest|would suggest|recommend|advise)|please|should|needs? to|try to|it (?:will|would) help|practi[cs]e)\b/i;
+const PRAISE = /\b(good at|very good|strong|excellent|great|confident|creative|helpful|enjoys|well[\s-]behaved|participates)\b/i;
+
+export function parseConversation(turns: Turn[]): MeetingFields {
+  const out = emptyMeeting();
+  let asked = "";
+  for (const turn of turns) {
+    const sentences = normalise(turn.text).split(/(?<=[.!?])\s+/);
+    for (const [index, raw] of sentences.entries()) {
+      let line = raw.trim().replace(/^(?:yes|sure|ok(?:ay)?|ji|haan)[,.]\s+/i, "").replace(/[.!]+$/, "");
+      // a short reply such as "About half an hour" only makes sense beside its question
+      if (index === 0 && asked && !line.endsWith("?") && !SMALL_TALK.test(line) && line.split(/\s+/).length <= 5) line = `${asked} ${line}`;
+      asked = line.endsWith("?") && !/^(?:how are you|shall we)/i.test(line) ? line : "";
+      // questions and greetings stay in the transcript only
+      if (line.length < 8 || line.endsWith("?") || SMALL_TALK.test(line) || /\b(thank(?:s| you) for (?:coming|your time)|let's talk about)\b/i.test(line)) continue;
+      const key: keyof MeetingFields = FOLLOW_UP.test(line) ? "followUps" : ACTION.test(line) ? "actions"
+        : turn.speaker === "Parent" ? (CONCERN.test(line) ? "concerns" : "home")
+        : ADVICE.test(line) ? "feedback" : PRAISE.test(line) ? "strengths" : "progress";
+      out[key].push(line.charAt(0).toUpperCase() + line.slice(1));
+    }
+  }
+  return out;
+}
+
+export const formatTurns = (turns: Turn[]) => turns.map((t) => `${t.speaker}: ${t.text}`).join("\n");

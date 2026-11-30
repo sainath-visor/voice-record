@@ -59,7 +59,7 @@ export function seedData(): Data {
   }
 
   const meetings: Meeting[] = [{
-    id: "M-seed-1", studentId: "S8A01", date: "2026-10-30",
+    id: "M-seed-1", studentId: "S8A01", date: "2026-10-30", home: [],
     progress: ["Maths scores have been steady across the term"], strengths: ["Confident while solving algebra on the board"],
     concerns: ["Mother mentioned that Rahul spends long hours on the mobile phone"], feedback: ["Suggested daily geometry practice for 20 minutes"],
     actions: ["Parents agreed to limit screen time on school days"], followUps: ["Meet again after the next unit test"],
@@ -67,7 +67,7 @@ export function seedData(): Data {
 
   return {
     version: 1,
-    settings: { teacher: "Anita Ma'am", classes: ["8-A", "8-B", "7-A"], subjects: ["Mathematics", "Science"], language: "en-IN", setupDone: false },
-    students, assessments, records, meetings, draft: null,
+    settings: { teacher: "Anita", gender: "female", classes: ["8-A", "8-B", "7-A"], subjects: ["Mathematics", "Science"], language: "en-IN", demo: true },
+    students, assessments, records, meetings, sessions: [], drafts: [],
   };
 }

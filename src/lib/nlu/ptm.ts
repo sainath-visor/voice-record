@@ -1,9 +1,9 @@
 import type { MeetingFields } from "../types";
 
-export const emptyMeeting = (): MeetingFields => ({ progress: [], strengths: [], concerns: [], feedback: [], actions: [], followUps: [] });
+export const emptyMeeting = (): MeetingFields => ({ home: [], progress: [], strengths: [], concerns: [], feedback: [], actions: [], followUps: [] });
 
 export const MEETING_LABELS: Record<keyof MeetingFields, string> = {
-  progress: "Student progress", strengths: "Strengths", concerns: "Concerns raised",
+  progress: "Student progress", strengths: "Strengths", concerns: "Concerns raised", home: "What the parent shared",
   feedback: "Teacher feedback", actions: "Agreed actions", followUps: "Follow-ups",
 };
 

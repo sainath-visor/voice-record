@@ -1,18 +1,59 @@
 @import "tailwindcss";
 
-body { @apply bg-slate-50 text-slate-900 antialiased; }
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #0d0d0b;
+  --color-cream: #efe9e1;
+  --color-lime: #a2e96e;
+  --color-lilac: #a8a8f6;
+  --color-peach: #ffd3a8;
+}
+
+html { font-size: 14px; }
+
+body { @apply bg-cream font-sans text-ink antialiased; }
+
+/* soft, out-of-focus colour wash behind frosted panels */
+.wash {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 0% 88%, #d3ecb0 0%, transparent 70%),
+    radial-gradient(65% 45% at 105% 62%, #ffd3a1 0%, transparent 70%),
+    radial-gradient(55% 35% at 100% 0%, #f6bdb0 0%, transparent 72%),
+    radial-gradient(70% 45% at 8% 4%, #c9c7c0 0%, transparent 72%),
+    #ece6dd;
+}
 
 @layer components {
-  .card { @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm; }
-  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 font-semibold transition disabled:opacity-40; }
-  .btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
-  .btn-soft { @apply bg-indigo-50 text-indigo-800 hover:bg-indigo-100; }
-  .chip { @apply min-h-12 rounded-full border border-slate-300 bg-white px-4 text-sm font-medium; }
-  .chip-on { @apply border-indigo-600 bg-indigo-600 text-white; }
-  .field { @apply min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base; }
-  .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
-  .h1 { @apply text-2xl font-bold; }
-  .h2 { @apply text-lg font-bold; }
-  .note-warn { @apply rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900; }
-  .note-block { @apply rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800; }
+  .glass { @apply rounded-[28px] border border-white/60 bg-white/45 p-4 shadow-[0_14px_40px_-18px_rgba(60,40,20,0.35)] backdrop-blur-xl; }
+  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-semibold transition active:scale-[0.98] disabled:opacity-35; }
+  /* the signature pill: one tighter corner */
+  .btn-ink { @apply rounded-br-lg bg-ink text-white; }
+  .btn-glass { @apply border border-white/70 bg-white/60 text-ink; }
+  .chip { @apply inline-flex min-h-11 items-center justify-center rounded-2xl border border-white/70 bg-white/55 px-4 text-sm font-medium; }
+  .chip-on { @apply border-ink bg-ink text-white; }
+  .tag { @apply inline-block rounded-full px-3 py-1 text-xs font-medium; }
+  .field { @apply min-h-12 w-full rounded-2xl border border-black/10 bg-white/75 px-3 text-[16px]; }
+  .label { @apply mb-1 block text-xs font-medium text-black/55; }
+  .h1 { @apply text-[21px] leading-tight font-bold tracking-tight; }
+  .h2 { @apply text-base font-semibold; }
+  .note-warn { @apply rounded-2xl bg-amber-100/80 px-3 py-2 text-sm text-amber-950; }
+  .note-block { @apply rounded-2xl bg-red-100/85 px-3 py-2 text-sm text-red-900; }
+  /* the shared card: soft, frosted, light padding */
+  .item { @apply overflow-hidden rounded-2xl border border-white/60 bg-white/45 shadow-[0_10px_30px_-18px_rgba(60,40,20,0.4)] backdrop-blur-xl; }
+}
+
+@utility no-bar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@utility arrive {
+  animation: arrive 0.45s ease-out;
+}
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive { animation: none; }
 }

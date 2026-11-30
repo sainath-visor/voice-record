@@ -7,7 +7,9 @@ import { applyAnswer, fillKnown, nextQuestion } from "@/lib/nlu/followups";
 import { applyCorrection, correctRow, rowIssues } from "@/lib/nlu/review";
 import { wordsToDigits } from "@/lib/nlu/numbers";
 import { splitNames } from "@/lib/nlu/names";
-import { ACTIVITIES } from "@/lib/activities";
+import { ACTIVITIES, savePlan } from "@/lib/activities";
+import { history } from "@/lib/insights";
+import { newDraft } from "@/lib/nlu/dialog";
 
 const data = seedData();
 const A = rosterFor(data.students, { className: "8", section: "A" });
@@ -162,7 +164,7 @@ describe("saving", () => {
   it("adds records without erasing earlier ones", () => {
     const rows = parse(DEMO).heard.map((h) => toRow(h, A));
     const context = parse(DEMO).context;
-    const draft = { transcript: DEMO, activity: "assessment" as const, stage: "review" as const, context, rows, meeting: parse(DEMO).meeting, engine: "rules" as const, heard: [] };
+    const draft = { ...newDraft("class"), transcript: DEMO, context, rows };
     expect(ACTIVITIES.assessment.blockers(draft)).toEqual([]);
     const first = ACTIVITIES.assessment.save(data, draft, "2026-11-27").data;
     expect(first.records.length).toBe(data.records.length + 2);
@@ -182,9 +184,16 @@ describe("messy speech found while probing", () => {
   it("does not invent a student called nahi", () => expect(parse("Zoya ko 25 mein se 30 nahi, 20 mile").heard.map((h) => h.spokenName)).toEqual(["Zoya"]));
   it("treats 'can do better' as an area of improvement", () => expect(parse("Rohan scored 15 but he can do better").heard[0].improvements.join()).toMatch(/do better/));
   it("handles a bare roll call", () => expect(parse("Rahul 18 Priya 22 Riya 15 Vikram 9").heard.map((h) => h.marks)).toEqual([18, 22, 15, 9]));
-  it("does not save without an assessment name or maximum", () => {
+  it("saves without a test name or total, and says what that means", () => {
     const rows = parse("Rahul scored 18").heard.map((h) => toRow(h, A));
-    const draft = { transcript: "", activity: "assessment" as const, stage: "review" as const, context: { className: "8", section: "A", subject: "Mathematics" }, rows, meeting: parse("").meeting, engine: "rules" as const, heard: [] };
-    expect(ACTIVITIES.assessment.blockers(draft)).toEqual(["Enter the assessment name.", "Enter the maximum marks."]);
+    const draft = { ...newDraft("class"), context: { className: "8", section: "A" }, rows };
+    expect(ACTIVITIES.assessment.blockers(draft)).toEqual([]);
+    expect(savePlan(draft).gaps).toHaveLength(3);
+    const out = ACTIVITIES.assessment.save(data, draft, "2026-11-27");
+    const test = out.data.assessments.at(-1)!;
+    expect(test).toMatchObject({ subject: "General", maxMarks: 0 });
+    expect(test.title).toMatch(/^Untitled test/);
+    const point = history(out.data, "S8A01").at(-1)!;
+    expect(point).toMatchObject({ marks: 18, percent: null });
   });
 });

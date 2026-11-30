@@ -1,6 +1,6 @@
-# VoiceRecord
+# Voca
 
-Voice-first student records for Indian school teachers. Speak about a whole test or a parent meeting, check the cards, and save to each student's profile.
+Your class, in your words. A voice-first record book for Indian school teachers: talk, check three simple tabs, fill any gaps, and save.
 
 ## Start it
 
@@ -16,33 +16,53 @@ Without Docker: `npm ci && npm run dev` (Node 20.19 or newer).
 
 > **Voice input needs Chrome or Edge** (including Chrome on Android), microphone permission and usually an internet connection. Browsers allow the mic only on `localhost` or HTTPS. In other browsers you can type, or set the optional key.
 
-## Try it in two minutes
+## How a note works
 
-1. Open **Voice**, tap the mic and say:
-   > "Class 8 section A, Mathematics, Unit Test 3, out of 25. Rahul scored 18. He is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent."
+Tap the mic for a **class update**, or **Start a parent meeting**. Both open one note screen with two tabs: **Transcript** (everything said; a meeting reads like a chat between Teacher and Parent) and **Summary** (organised cards).
 
-   (Or tap **Try sample: test**.)
-2. Tap **Organise my notes**. There are two girls called Ananya in 8A, so the app asks which one.
-3. Correct a card by voice or typing ("Priya got 23").
-4. Confirm and save, then open Rahul's profile.
-5. Tap **Try sample: meeting** for the parent-teacher meeting flow.
-6. Leave out the class or test name to hear the follow-up questions.
-7. Use the switcher at the top for Teacher, Administrator and Parent/Student views.
+1. Talk, then tap **Done · create summary**. The summary is made only now.
+2. **Edit anything.** Tap **Edit card** to change a student, marks, absence, strengths, areas of improvement and notes. Meeting sections have **Edit**. Each editor shows **What was said**, with **Show in transcript** to highlight it.
+3. **Voice first.** The top of the summary lists what is missing, with a mic. Say it all in one go, such as "Unit test 3, Ananya Das, remove Gurmeet, Kavya got 16". Items tick off, the cards update, and **Undo** is there. **Tap choices instead** and **Type instead** are the backups. **Add feedback** on a card opens a mic for that student.
+4. **Continue transcript** to say more, then **Done · update summary**. New words are applied, a list shows what changed, and your edits are kept. If you rewrite the transcript text itself, use **Regenerate summary**.
+
+The class is worked out from the students named when it is not said. **Every unfinished note is kept as a draft** on Home; starting a new one never deletes another (clear them in Settings if you like).
+
+5. **Save at any time.** You never need every detail. Missing marks are left empty; without a test name it is saved as "Untitled test"; without total marks, marks are saved with no percentage. The only cards held back are ones that could put wrong data on a student (unclear or unknown name, same student twice, impossible mark). Voca tells you which, saves the rest, and keeps those in your draft.
+
+## Demo mode (on by default)
+
+Demo mode plays **sample voices instead of using your mic**. Only the voice (and the dropped connection) is simulated; organising, filling and saving are the real code. When you tap the mic or **Start a parent meeting**, pick an example:
+
+| Group | Class update | Parent meeting |
+|---|---|---|
+| Everything is said | Full class update · Hinglish update · A mark is corrected | Full parent meeting |
+| Something is missing | No test details · Some marks missing · Unclear students | No next steps agreed · Student never named |
+| Something goes wrong | Connection drops | |
+
+In demo mode, **Continue transcript** plays up to two more stretches of sample lines, and the summary mic plays a sample answer or correction.
+
+**To use your own voice:** Settings → Demo mode → Off.
+
+### With your voice
+- **Class update:** "Class 8 section A, Mathematics, out of 25. Rahul scored 18. He is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent."
+- **Parent meeting:** the browser cannot tell two voices apart, so tap **Teacher** or **Parent** when the speaker changes. You can also switch a line's speaker afterwards.
+- If the mic is blocked or unsupported, a typing box appears in the Transcript tab.
 
 ## What it does
 
-- Setup of classes and subjects. Rosters from a **demo** ERP endpoint, read aloud, or pasted
-- English (India), Hindi and Hinglish. Other Indian languages can be selected but are untested, and the built-in parser does not understand them
-- Marks, strengths, areas of improvement and observations for many students in one recording
-- Parent-teacher meeting summaries in six fields
-- Follow-up questions only for missing details, spoken and on screen
-- Close or unknown names are never auto-assigned. Nothing is saved without confirmation
-- Unfinished sessions survive reloads
-- Profiles, trends, recurring difficulties and class insights, all counted from saved records
+| Screen | What is there |
+|---|---|
+| **Home** | Start a class update or parent meeting, continue an unfinished note, students who need help, recent tests |
+| **Students** | Student list, who needs help, profiles with saved transcripts, class report, tests |
+| **Settings** | Name and gender (for Ma'am or Sir), language, classes and subjects (including your own), student lists (demo ERP, read aloud, or paste), demo mode, reset |
+
+- Close or unknown names are never auto-assigned. Nothing is saved until you save
+- English (India), Hindi and Hinglish for class updates. Parent-meeting sorting is built mainly for English. Other Indian languages show as "to be released soon"
+- All insights are counted from saved records
 
 ## Optional AI key
 
-Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and restart. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key the app shows "AI key not set".
+Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and restart. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 
@@ -54,6 +74,9 @@ mic -> speech to text -> understanding -> name matching -> follow-ups -> review 
 | Path | What is there |
 |---|---|
 | `src/lib/nlu/` | Parser: Hindi and number words, student splitting, field extraction, fuzzy and sound-alike matching, follow-ups, corrections |
+| `src/lib/nlu/dialog.ts` | Organising into cards, listing what is missing, filling it by tap or voice |
+| `src/lib/nlu/conversation.ts` | Sorting a teacher and parent conversation into a meeting summary |
+| `src/components/session/` | The note screen: transcript, summary, editing and voice filling |
 | `src/lib/activities/` | Activity registry (assessment, meeting). Attendance would be a new entry |
 | `src/hooks/useSpeech.ts` | Web Speech API and the recording path for AI transcription |
 | `src/lib/insights.ts` | Trends and patterns |
@@ -65,11 +88,11 @@ mic -> speech to text -> understanding -> name matching -> follow-ups -> review 
 npm test
 ```
 
-The tests cover the parser, name matching, follow-ups, corrections, saving and the AI routes (with Gemini stubbed).
+The tests cover the parser, name matching, missing-detail inputs, corrections, saving and the AI routes (with Gemini stubbed).
 
 ## Prototype limits
 
-- Data stays in this browser (`localStorage`). There are no accounts or sync, and the role switcher is a demo, not access control
+- Data stays in this browser (`localStorage`). There are no accounts or sync. The app is for one teacher
 - The ERP is simulated
 - The built-in parser relies on phrase patterns, so unusual phrasing may need correction on the card
 - Recognition accuracy has not been measured on real classroom audio

@@ -1,77 +1,117 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Trend } from "@/components/Trend";
-import { bySubject, history, topicPatterns } from "@/lib/insights";
-import { MEETING_LABELS } from "@/lib/nlu/ptm";
+import { useState } from "react";
+import { Avatar } from "@/components/Avatar";
+import { Icon } from "@/components/Icon";
+import { Item, Line } from "@/components/Item";
+import { Segments } from "@/components/Segments";
+import { Tiles } from "@/components/Tiles";
+import { TrendPanel } from "@/components/TrendPanel";
+import { MeetingSummary } from "@/components/session/MeetingSummary";
+import { average, bySubject, history, testTrend, topicPatterns, topicsIn, type Point } from "@/lib/insights";
 import { useStore } from "@/lib/store";
-import type { MeetingFields } from "@/lib/types";
+
+const score = (p: Point) => (p.record.absent ? "Absent" : p.marks === null ? "No marks" : p.max ? `${p.marks}/${p.max}` : `${p.marks} marks`);
+const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 export default function StudentProfile() {
   const { id } = useParams<{ id: string }>();
   const { data } = useStore();
+  const [subject, setSubject] = useState("All");
+  const [detail, setDetail] = useState<string | null>(null);
   const student = data.students.find((s) => s.id === id);
-  if (!student) return <p className="card">This student was not found. <Link className="font-semibold text-indigo-700" href="/students">Back to students</Link></p>;
+  if (!student) return <p className="item p-4">This student was not found. <Link className="font-semibold underline" href="/students">Back to students</Link></p>;
   const points = history(data, id);
+  const subjects = bySubject(points);
+  const shown = subject === "All" ? points : points.filter((p) => p.subject === subject);
+  const newest = [...shown].reverse();
   const { recurring, improved } = topicPatterns(points);
-  const newest = [...points].reverse();
   const meetings = data.meetings.filter((m) => m.studentId === id).reverse();
-  const recent = (pick: "strengths" | "improvements" | "observations") =>
-    [...new Map(newest.flatMap((p) => p.record[pick].map((text) => [text.toLowerCase(), { text, from: `${p.subject}, ${p.title}` }] as const))).values()].slice(0, 5);
+  const latest = [...points].reverse().find((p) => p.percent !== null);
+  const overall = average(points.flatMap((p) => p.percent ?? []));
+  const feedback = (pick: "strengths" | "improvements" | "observations") =>
+    [...new Map([...newest].flatMap((p) => p.record[pick].map((text) => [text.toLowerCase(), { text, from: `${p.subject}, ${p.title}` }] as const))).values()];
+  const mentions = (name: string, topic: string) => points.filter((p) => p.subject === name && [...p.record.improvements, ...p.record.strengths].flatMap(topicsIn).includes(topic));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-2">
-        <div><h1 className="h1">{student.name}</h1><p className="text-slate-500">Class {student.className}{student.section} · Roll {student.rollNo} · {student.id}</p></div>
-        <Link href={`/parent/${id}`} className="chip flex items-center">Parent view</Link>
+      <Link href={`/students?view=list&class=${student.className}-${student.section}`} className="chip"><Icon name="back" /> Students</Link>
+      <div className="flex items-center gap-4">
+        <Avatar name={student.name} size="h-20 w-20 text-2xl" />
+        <div><h1 className="h1">{student.name}</h1><p className="text-sm text-black/55">Class {student.className} {student.section} · Roll {student.rollNo}</p></div>
       </div>
-
-      <section className="card space-y-2">
-        <h2 className="h2">Patterns from saved records</h2>
-        {!recurring.length && !improved.length && <p className="text-sm text-slate-500">Not enough records yet to show a pattern.</p>}
-        {recurring.map((r) => <p key={r.subject + r.topic} className="note-warn">Recurring difficulty: <b>{r.topic}</b> in {r.subject}, noted in {r.count} assessments.</p>)}
-        {improved.map((r) => <p key={r.subject + r.topic} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Improvement: <b>{r.topic}</b> in {r.subject} was a difficulty earlier and is now noted as a strength.</p>)}
-      </section>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        {bySubject(points).map((g) => (
-          <section key={g.subject} className="card">
-            <div className="flex justify-between"><h2 className="font-bold">{g.subject}</h2>
-              <span className="text-sm text-slate-600">avg {g.average ?? "–"}%{g.change !== null && ` · ${g.change >= 0 ? "▲" : "▼"} ${Math.abs(g.change)}`}</span></div>
-            <Trend points={g.points} label={g.subject} />
-          </section>
-        ))}
-      </div>
-
-      {([["strengths", "Strengths", "text-emerald-700"], ["improvements", "Areas of improvement", "text-amber-700"], ["observations", "Personal observations", "text-sky-700"]] as const).map(([key, title, tone]) => (
-        <section key={key} className="card">
-          <h2 className={`font-bold ${tone}`}>{title}</h2>
-          {!recent(key).length && <p className="text-sm text-slate-400">Nothing recorded yet</p>}
-          <ul>{recent(key).map((x) => <li key={x.text} className="py-1">{x.text}<span className="block text-xs text-slate-500">{x.from}</span></li>)}</ul>
+      <Tiles active={detail} onPick={(x) => setDetail(detail === x ? null : x)} tiles={[
+        { id: "average", value: overall === null ? "–" : `${overall}%`, label: "Average", tint: "!bg-lime/45" },
+        { id: "latest", value: latest ? `${latest.percent}%` : "–", label: "Last mark", tint: "!bg-peach/70" },
+        { id: "tests", value: points.length, label: "Tests", tint: "!bg-lilac/40" },
+      ]} />
+      {detail && (
+        <section className="item px-4 py-2 text-sm">
+          {detail === "average" && subjects.map((g) => <Line key={g.subject} left={g.subject} right={g.average === null ? "–" : `${g.average}%`} />)}
+          {detail === "latest" && latest && <Line left={<>{latest.subject} · {latest.title}<span className="block text-xs text-black/55">{day(latest.date)}</span></>} right={score(latest)} />}
+          {detail === "tests" && [...points].reverse().map((p) => <Line key={p.recordId} left={`${p.subject} · ${p.title}`} right={score(p)} />)}
+          {!points.length && <p className="py-2">No tests saved yet.</p>}
         </section>
-      ))}
+      )}
 
-      {meetings.length > 0 && (
-        <section className="card space-y-3">
-          <h2 className="h2">Parent-teacher meetings</h2>
-          {meetings.map((m) => (
-            <div key={m.id} className="border-t border-slate-100 pt-2">
-              <p className="text-sm font-semibold text-slate-500">{m.date}</p>
-              {(Object.keys(MEETING_LABELS) as (keyof MeetingFields)[]).filter((k) => m[k].length).map((k) => (
-                <p key={k} className="text-sm"><b>{MEETING_LABELS[k]}:</b> {m[k].join(". ")}</p>
-              ))}
-            </div>
+      <Segments label="Subject" options={["All", ...subjects.map((g) => g.subject)].map((x) => [x, x] as const)} value={subject} onChange={setSubject} />
+      <TrendPanel caption={`${subject === "All" ? "All subjects" : subject}, latest test`} points={testTrend(shown)} />
+
+      {(recurring.length > 0 || improved.length > 0) && (
+        <section className="space-y-2">
+          <h2 className="h2">Things to notice</h2>
+          {[...recurring.map((r) => ({ ...r, text: "Often finds this hard", tone: "bg-peach" })), ...improved.map((r) => ({ ...r, text: "Getting better", tone: "bg-lime" }))].map((r) => (
+            <Item key={r.subject + r.topic + r.text} lead={<span className={`h-3 w-3 shrink-0 rounded-full ${r.tone}`} />} title={<span className="capitalize">{r.topic}</span>} sub={`${r.text} · ${r.subject}`}>
+              {mentions(r.subject, r.topic).map((p) => <Line key={p.recordId} left={<>{p.title}<span className="block text-xs text-black/55">{[...p.record.strengths, ...p.record.improvements].filter((t) => topicsIn(t).includes(r.topic)).join(". ")}</span></>} right={score(p)} />)}
+            </Item>
           ))}
         </section>
       )}
 
-      <section className="card overflow-x-auto">
-        <h2 className="h2 mb-2">Assessment history</h2>
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-slate-500"><th className="py-1">Date</th><th>Subject</th><th>Test</th><th className="text-right">Marks</th></tr></thead>
-          <tbody>{newest.map((p) => <tr key={p.recordId} className="border-t border-slate-100"><td className="py-2">{p.date}</td><td>{p.subject}</td><td>{p.title}</td>
-            <td className="text-right font-semibold">{p.record.absent ? "Absent" : p.marks === null ? "Not recorded" : `${p.marks}/${p.max}`}</td></tr>)}</tbody>
-        </table>
+      <section className="space-y-2">
+        <h2 className="h2">Teacher notes</h2>
+        {([["strengths", "Strengths", "bg-lime"], ["improvements", "Needs to improve", "bg-lilac"], ["observations", "Other notes", "bg-peach"]] as const).map(([key, title, tone]) => (
+          <Item key={key} lead={<span className={`h-3 w-3 shrink-0 rounded-full ${tone}`} />} title={title} right={<b>{feedback(key).length}</b>}>
+            {feedback(key).map((x) => <Line key={x.text} left={<>{x.text}<span className="block text-xs text-black/55">{x.from}</span></>} />)}
+            {!feedback(key).length && <p>Nothing noted yet.</p>}
+          </Item>
+        ))}
+      </section>
+
+      {meetings.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="h2">Parent meetings</h2>
+          {meetings.map((m, i) => (
+            <Item key={m.id} title="Parent meeting" sub={day(m.date)} startOpen={i === 0}>
+              <MeetingSummary meeting={m} />
+            </Item>
+          ))}
+        </section>
+      )}
+
+      {data.sessions.some((n) => n.studentIds.includes(id)) && (
+        <section className="space-y-2">
+          <h2 className="h2">Transcripts</h2>
+          {data.sessions.filter((n) => n.studentIds.includes(id)).reverse().map((n) => (
+            <Item key={n.id} title={n.title} sub={day(n.date)}>
+              <p className="whitespace-pre-line">{n.transcript}</p>
+            </Item>
+          ))}
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <h2 className="h2">Past tests</h2>
+        {newest.map((p) => {
+          const notes = [...p.record.strengths, ...p.record.improvements, ...p.record.observations];
+          return (
+            <Item key={p.recordId} title={`${p.subject} · ${p.title}`} sub={day(p.date)} right={<b>{score(p)}</b>}>
+              {notes.length ? notes.map((n) => <Line key={n} left={n} />) : <p>No notes for this test.</p>}
+            </Item>
+          );
+        })}
+        {!newest.length && <p className="item p-4 text-sm">No tests saved yet.</p>}
       </section>
     </div>
   );

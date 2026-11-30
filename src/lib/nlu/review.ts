@@ -51,7 +51,7 @@ export function applyCorrection(rows: Row[], utterance: string, roster: Student[
   const { segments } = findSegments(text, roster);
   const named = segments[0]?.spokenName
     ?? roster.map((s) => s.name.split(" ")[0]).find((n) => new RegExp(`\\b${n}\\b`, "i").test(text));
-  if (!named) return { rows, message: "I did not catch a student name. Say it like: Priya got 23." };
+  if (!named) return { rows, message: "No student name found. Try: Priya got 23." };
   const target = matchName(named, roster);
   const ids = target.studentId ? [target.studentId] : target.candidates;
   const hits = rows.filter((r) => (r.match.studentId && ids.includes(r.match.studentId)) || r.spokenName.toLowerCase() === named.toLowerCase());

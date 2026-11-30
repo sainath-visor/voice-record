@@ -19,11 +19,11 @@ export function detectActivity(text: string): ActivityId {
 export interface Parsed { context: Context; heard: HeardStudent[]; meeting: MeetingFields }
 
 /** The built-in parser. Needs no key and no network. */
-export function parseTranscript(transcript: string, roster: Student[], activity: ActivityId): Parsed {
+export function parseTranscript(transcript: string, roster: Student[], activity: ActivityId, mySubjects: string[] = []): Parsed {
   const text = normalise(transcript);
-  const { header, segments } = findSegments(text, roster);
+  const { header, segments } = findSegments(text, roster, mySubjects);
   // what was said before the first student wins; later text only fills gaps
-  const context: Context = { ...parseContext(text), ...parseContext(header) };
+  const context: Context = { ...parseContext(text, mySubjects), ...parseContext(header, mySubjects) };
   const heard = segments.map((s) => extractStudent(s.spokenName, s.text));
   if (activity === "assessment") {
     if (context.maxMarks === undefined) {

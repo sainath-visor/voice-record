@@ -1,0 +1,182 @@
+"use client";
+import { draftRoster, openItems } from "@/lib/nlu/dialog";
+import { parseContext } from "@/lib/nlu/context";
+import { MEETING_LABELS } from "@/lib/nlu/ptm";
+import { maxFor, rowIssues } from "@/lib/nlu/review";
+import { turnsBehind } from "@/lib/nlu/source";
+import { normalise, rosterFor, toRow } from "@/lib/nlu";
+import { useStore } from "@/lib/store";
+import type { Draft, MeetingFields, Row } from "@/lib/types";
+import { Avatar } from "../Avatar";
+import { Icon } from "../Icon";
+import { MeetingSummary } from "./MeetingSummary";
+import type { Ask } from "./Sheet";
+
+interface Props {
+  draft: Draft;
+  edit: (change: (d: Draft) => Draft) => void;
+  ask: (a: Ask) => void;
+  /** open the full editor for one student card */
+  onCard: (rowKey: string) => void;
+  /** show where some summary lines came from */
+  onShow: (lines: string[]) => void;
+  /** take the teacher to the voice panel at the top, where gaps are filled */
+  onGap: () => void;
+  demo: boolean;
+}
+
+type ListKey = "strengths" | "improvements" | "observations";
+const SECTIONS: [ListKey, string, string][] = [["strengths", "Strengths", "bg-lime/55"], ["improvements", "Needs to improve", "bg-lilac/55"], ["observations", "Notes", "bg-white/80"]];
+const gap = "rounded-xl border border-dashed border-amber-500 bg-amber-50 text-amber-900";
+
+/** The organised view: every detail sits in its card, and every gap can be tapped. */
+export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Props) {
+  const { data } = useStore();
+  const items = openItems(draft, data);
+  const c = draft.context;
+  const roster = draftRoster(draft, data);
+  const student = (r: Row) => (r.match.status === "confident" ? data.students.find((s) => s.id === r.match.studentId) : undefined);
+
+  const setRow = (key: string, change: Partial<Row>) => edit((d) => ({ ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...change } : r)) }));
+
+  /** add, change or remove one line in any list */
+  const line = (title: string, list: string[], index: number, save: (next: string[]) => void) => ask({
+    sample: demo ? "He is helpful in group work" : undefined,
+    title: index < 0 ? `Add: ${title}` : title, value: index < 0 ? "" : list[index], long: true,
+    onSubmit: (v) => { save(index < 0 ? [...list, v] : list.map((x, i) => (i === index ? v : x))); return true; },
+    onDelete: index < 0 ? undefined : () => save(list.filter((_, i) => i !== index)),
+  });
+
+  function changeStudent(r: Row) {
+    if (items.some((q) => q.rowKey === r.key && q.kind === "who")) return onGap();
+    ask({
+      title: "Change student", pickFrom: roster, sample: demo ? "Priya Nair" : undefined,
+      onSubmit: (v) => { const s = roster.find((x) => x.name.toLowerCase() === v.replace(/[.]/g, "").toLowerCase()); if (s) setRow(r.key, { match: { status: "confident", studentId: s.id, candidates: [s.id] } }); return Boolean(s); },
+    });
+  }
+
+  function changeFact(slot: "class" | "subject" | "title" | "maxMarks", label: string, current: string) {
+    if (items.some((q) => q.slot === slot)) return onGap();
+    const classes = [...new Set([...data.settings.classes, ...data.students.map((s) => `${s.className}-${s.section}`)])];
+    ask({
+      title: label, value: slot === "title" || slot === "maxMarks" ? current : "", numeric: slot === "maxMarks",
+      sample: demo ? { class: "Class 8 B", subject: "Science", title: "Unit test 4", maxMarks: "30" }[slot] : undefined,
+      options: slot === "class" ? classes.map((k) => ({ label: k.replace("-", " "), value: k })) : slot === "subject" ? data.settings.subjects.map((s) => ({ label: s, value: s })) : undefined,
+      onSubmit: (v) => {
+        const heard = parseContext(normalise(slot === "class" && /^\d/.test(v) ? `class ${v.replace("-", " section ")}` : v), data.settings.subjects);
+        if (slot === "class") {
+          const { className, section } = heard;
+          if (!className || !section || !classes.includes(`${className}-${section}`)) return false;
+          const next = rosterFor(data.students, { className, section });
+          edit((d) => ({ ...d, context: { ...d.context, className, section, classFromNames: false }, rows: d.rows.map((r) => ({ ...toRow(r, next), key: r.key })) }));
+        } else if (slot === "maxMarks") {
+          const total = Number(normalise(v).match(/\d+/)?.[0]);
+          if (!(total > 0)) return false;
+          edit((d) => ({ ...d, context: { ...d.context, maxMarks: total } }));
+        } else edit((d) => ({ ...d, context: { ...d.context, [slot]: slot === "subject" ? heard.subject ?? v : heard.title ?? v.replace(/[.]+$/, "") } }));
+        return true;
+      },
+    });
+  }
+
+  const facts = [
+    ["class", "Class", c.className ? `${c.className} ${c.section ?? ""}`.trim() : ""], ["subject", "Subject", c.subject ?? ""],
+    ["title", "Test name", c.title ?? ""], ["maxMarks", "Total marks", c.maxMarks ? String(c.maxMarks) : ""],
+  ] as const;
+
+  const saveSection = (k: keyof MeetingFields, next: string[]) => edit((d) => ({ ...d, meeting: { ...d.meeting, [k]: next.map((x) => x.trim()).filter(Boolean) } }));
+  const addLine = (k: keyof MeetingFields) => line(MEETING_LABELS[k], draft.meeting[k], -1, (next) => saveSection(k, next));
+  /** a whole section is edited at once, one point per line */
+  const editSection = (k: keyof MeetingFields) => ask({
+    sample: demo ? "We will review this together next week" : undefined,
+    quotes: turnsBehind(draft.turns, draft.meeting[k]).map((i) => `${draft.turns[i].speaker}: ${draft.turns[i].text}`),
+    onShow: () => onShow(draft.meeting[k]),
+    title: MEETING_LABELS[k], value: draft.meeting[k].join("\n"), long: true,
+    onSubmit: (v) => { saveSection(k, v.split(/\n+/)); return true; },
+    onDelete: () => saveSection(k, []), deleteLabel: "Clear",
+  });
+
+  const person = draft.rows[0];
+  const studentCard = draft.kind === "meeting" && (
+    <button type="button" onClick={() => person && changeStudent(person)} className={`item flex w-full items-center gap-3 p-3 text-left ${person && student(person) ? "" : "!border-amber-400"}`}>
+      <Avatar name={person ? student(person)?.name ?? person.spokenName : ""} size="h-10 w-10 text-xs" />
+      <span className="flex-1"><span className="block font-semibold">{person && student(person)?.name || "Which student?"}</span><span className="text-xs text-black/55">Parent meeting</span></span>
+      <span className="text-xs font-medium underline">{person && student(person) ? "Change" : "Choose"}</span>
+    </button>
+  );
+
+  return (
+    <div className="space-y-3">
+      {draft.kind === "class" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {facts.map(([slot, label, value]) => (
+              <button type="button" key={slot} onClick={() => changeFact(slot, label, value)} className={`min-h-14 px-3 py-2 text-left ${value ? "item" : gap}`}>
+                <span className="flex items-center justify-between text-[11px] text-black/50">{label}{value && <Icon name="edit" className="h-3 w-3" />}</span>
+                <span className="block text-sm font-semibold">{value || "Missing"}</span>
+                {slot === "class" && value && c.classFromNames && <span className="block text-[10px] text-black/50">From the student names</span>}
+              </button>
+            ))}
+          </div>
+          {draft.rows.map((r) => {
+            const s = student(r);
+            const mine = items.filter((q) => q.rowKey === r.key);
+            const problem = mine.find((q) => q.kind === "marks" && q.id.startsWith("fix-"));
+            const who = mine.find((q) => q.kind === "who");
+            const duplicate = rowIssues(r, draft.rows, c).find((i) => i.text.includes("twice"));
+            const label = s?.name ?? r.spokenName;
+            const empty = SECTIONS.every(([key]) => !r[key].length);
+            return (
+              <article key={r.key} className={`item space-y-2 p-3 ${mine.length ? "!border-amber-400" : ""}`}>
+                <div className="flex items-center gap-3">
+                  <Avatar name={label} size="h-10 w-10 text-xs" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{label}</p>
+                    {s ? <p className="text-xs text-black/50">Roll {s.rollNo}</p>
+                      : <button type="button" onClick={onGap} className="min-h-8 text-left text-xs font-semibold text-amber-800 underline">{who?.question ?? "Please check"}</button>}
+                  </div>
+                  <button type="button" onClick={() => (mine.some((q) => q.kind === "marks") ? onGap() : onCard(r.key))} aria-label={`Marks for ${label}`}
+                    className={`min-h-12 min-w-16 rounded-xl px-2 text-center ${problem || (!r.absent && r.marks === null && mine.some((q) => q.kind === "marks")) ? gap : "border border-black/5 bg-white/80"}`}>
+                    <span className="text-lg font-bold">{r.absent ? "Ab" : r.marks ?? "–"}</span>
+                    {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
+                  </button>
+                </div>
+                {problem && <p className="text-xs font-medium text-amber-800">{problem.question}</p>}
+                {duplicate && <p className="note-block">{duplicate.text}</p>}
+                {r.notes.map((n) => <p key={n} className="text-xs text-amber-800">{n}</p>)}
+                {SECTIONS.map(([key, title, tone]) => r[key].length > 0 && (
+                  <button type="button" key={key} onClick={() => onCard(r.key)} className="flex w-full items-start gap-2 text-left">
+                    <span className="w-20 shrink-0 pt-1.5 text-[11px] leading-tight text-black/50">{title}</span>
+                    <span className="flex flex-1 flex-wrap gap-1">{r[key].map((text, i) => <span key={`${text}-${i}`} className={`rounded-xl px-2.5 py-1.5 text-xs font-medium ${tone}`}>{text}</span>)}</span>
+                  </button>
+                ))}
+                <button type="button" onClick={() => onCard(r.key)} aria-label={`Edit card for ${label}`} className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white/70 text-xs font-semibold">
+                  <Icon name="mic" className="h-3.5 w-3.5" />{empty ? "Add feedback" : "Add or edit"}
+                </button>
+              </article>
+            );
+          })}
+          {!draft.rows.length && <p className="item p-3 text-sm text-black/55">No student was named. Continue the transcript, for example “Rahul got 18”.</p>}
+        </>
+      ) : (
+        <>
+          {studentCard}
+          {Object.values(draft.meeting).some((v) => v.length) ? (
+            <section className="item px-4 py-1"><MeetingSummary meeting={draft.meeting} onEdit={editSection} /></section>
+          ) : <p className="item p-3 text-sm text-black/55">Nothing to summarise yet. Continue the transcript, or add a line below.</p>}
+              {items.filter((q) => q.kind === "step").map((q) => (
+                <button type="button" key={q.id} onClick={onGap} className={`block w-full px-3 py-2.5 text-left ${gap}`}><span className="block text-sm font-semibold">+ {q.question}</span><span className="text-xs">Not discussed. Say it in the panel at the top, or skip it there.</span></button>
+              ))}
+              <button type="button" className="chip" onClick={() => ask({ title: "Add to which part?", options: (Object.keys(MEETING_LABELS) as (keyof MeetingFields)[]).map((k) => ({ label: MEETING_LABELS[k], value: k })), onSubmit: (k) => { if (!(k in MEETING_LABELS)) return false; setTimeout(() => addLine(k as keyof MeetingFields)); return true; } })}>+ Add a line</button>
+        </>
+      )}
+
+      {(draft.general.length > 0) && (
+        <section className="item p-3">
+          <h3 className="text-xs font-semibold text-black/55">About the whole class (tap to edit)</h3>
+          {draft.general.map((text, i) => <button type="button" key={`${text}-${i}`} onClick={() => line("General note", draft.general, i, (next) => edit((d) => ({ ...d, general: next })))} className="block w-full py-1 text-left text-sm">{text}</button>)}
+        </section>
+      )}
+    </div>
+  );
+}

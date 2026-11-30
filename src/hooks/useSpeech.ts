@@ -35,11 +35,37 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     setMode(preferAI && canRecord ? "ai" : recogniser() ? "browser" : "none");
   }, [preferAI]);
 
+  /** Finish: words still being recognised are delivered before `listening` turns false. */
   const stop = useCallback(() => {
     wanted.current = false;
-    rec.current?.stop();
-    if (media.current?.state === "recording") media.current.stop();
+    if (media.current?.state === "recording") {
+      setBusy(true);
+      media.current.stop();
+      setListening(false);
+    } else if (rec.current) {
+      const current = rec.current;
+      current.stop();
+      // some browsers never fire onend, so don't wait for ever
+      setTimeout(() => { if (rec.current === current && !wanted.current) setListening(false); }, 2000);
+    } else setListening(false);
+  }, []);
+
+  /** Discard: nothing more from this recording reaches the caller. */
+  const cancel = useCallback(() => {
+    wanted.current = false;
+    if (rec.current) {
+      rec.current.onresult = rec.current.onend = rec.current.onerror = null;
+      rec.current.abort?.();
+      rec.current = null;
+    }
+    if (media.current) {
+      const m = media.current;
+      m.onstop = () => m.stream.getTracks().forEach((t) => t.stop());
+      if (m.state === "recording") m.stop();
+      media.current = null;
+    }
     setListening(false);
+    setInterim("");
   }, []);
 
   useEffect(() => () => { wanted.current = false; rec.current?.abort(); if (media.current?.state === "recording") media.current.stop(); }, []);
@@ -66,6 +92,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     };
     // phones end recognition after a pause: restart until the teacher taps stop
     r.onend = () => {
+      if (rec.current !== r) return;
       setInterim("");
       if (wanted.current) {
         try { r.start(); return; } catch { wanted.current = false; }
@@ -92,7 +119,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
         const json = await res.json();
         if (!res.ok) throw new Error(json.error);
         if (json.text) handler.current(json.text);
-        else setError("I could not hear any speech. Please say it again.");
+        else setError("No speech detected. Please try again.");
       } catch {
         setError("AI transcription failed. Please say that part again, or type it.");
         if (recogniser()) setMode("browser");
@@ -104,7 +131,6 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
 
   const start = useCallback(async () => {
     setError("");
-    window.speechSynthesis?.cancel(); // don't transcribe our own question
     try {
       if (mode === "ai") await startRecording();
       else if (mode === "browser") { wanted.current = true; startBrowser(); }
@@ -116,5 +142,5 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     }
   }, [mode, startBrowser, startRecording]);
 
-  return { listening, busy, interim, error, mode, start, stop, toggle: () => (listening ? stop() : start()) };
+  return { listening, busy, interim, error, mode, start, stop, cancel, toggle: () => (listening ? stop() : start()) };
 }

@@ -1,17 +1,14 @@
-# Demo video script (target 2:40, limit 3:00)
+# Voca demo video script (target 2:40, limit 3:00)
 
-Record Chrome on your phone, or desktop Chrome in a narrow window. Reset demo data first (switch to Administrator, then "Reset demo data", then switch back). Rehearse the mic lines once.
+**First: Settings, Demo mode, Off**, then Reset demo data (and turn Demo mode off again). The challenge asks to show the product working, so use real voices. If you show a demo-mode example, say it is simulated. Rehearse once.
 
-| Time | Show | Say |
+| Time | Do | Say |
 |---|---|---|
-| 0:00-0:20 | Home screen | "Teachers know a lot about each student, but it stays in notebooks because typing it into an ERP is slow. VoiceRecord lets them just say it." |
-| 0:20-0:35 | Setup: choose class, import or read three names | "Choose classes once. The roster comes from the school ERP, simulated here, or I read the names aloud." |
-| 0:35-1:25 | Voice: mic, speak line A, Organise, answer the question by voice | Line A: "Class 8 section A Mathematics, out of 25. Rahul scored 18, he is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent." |
-| 1:25-1:55 | Pick the right Ananya, correct by voice "Rahul got 19", confirm | "There are two Ananyas, so it asks. It never guesses a student, and nothing saves until I confirm." |
-| 1:55-2:15 | Rahul's profile, then Insights | "Trends and recurring difficulties are counted only from saved records." |
-| 2:15-2:35 | Voice: parent meeting in Hindi-English or the meeting lines, review, save | "The same mic handles a parent meeting." |
-| 2:35-2:45 | Parent view | "Parents see progress and feedback, not just a score." |
+| 0:00-0:15 | Home | "Teachers know a lot about each child, but typing it in is slow. With Voca they just talk." |
+| 0:15-0:55 | Tap mic. Speak line A | Line A: "Class 8 section A Mathematics, out of 25. Overall the class has done better this time. Rahul scored 18, he is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent." |
+| 0:55-1:30 | Done. On the "details missing" panel at the top, tap the mic, say it all once, tap the mic again, watch the cards update | "Unit test 3, Ananya Das." Point out: "I say it once and each part goes to the right place. Two Ananyas, so it needs me. It never guesses." |
+| 1:30-1:45 | Tap Edit card on Rahul, show "What was said". Continue transcript, say "Rahul also helps his classmates", Done. Save, open Rahul | "I can change any card, see where it came from, and add more without losing my edits." |
+| 1:45-2:30 | Home, Start a parent meeting. A second person plays the parent. Tap Teacher / Parent as you switch. Done, then Save | 4 to 6 short lines each way: progress, a concern about phone use, advice, an agreed action, a follow-up |
+| 2:30-2:45 | Students, Need help, Class report | "Everything is counted from saved records." |
 
-Answer "Unit Test 3" when asked which test it is.
-
-If recognition mishears something, keep it in the video and fix it on the card. That shows the safety step working.
+If something is misheard, keep it in and fix it on the card. It shows the safety step.

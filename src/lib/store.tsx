@@ -1,23 +1,22 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { seedData } from "./seed";
-import type { Data, Role } from "./types";
+import { LANGUAGES } from "./languages";
+import { upgradeSettings } from "./teacher";
+import type { Data, Draft } from "./types";
 
-const KEY = "voicerecord:v1";
+const KEY = "voca:v1";
 
 interface Store {
   data: Data;
   update: (change: (d: Data) => Data) => void;
   reset: () => void;
-  role: Role;
-  setRole: (r: Role) => void;
   saveFailed: boolean;
 }
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data | null>(null);
-  const [role, setRoleState] = useState<Role>("teacher");
   const [saveFailed, setSaveFailed] = useState(false);
 
   // storage only exists in the browser, so load after the first render
@@ -26,10 +25,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) loaded = JSON.parse(raw);
-      const r = localStorage.getItem(`${KEY}:role`) as Role | null;
-      if (r) setRoleState(r);
     } catch { /* private window or corrupt data: start from the demo school */ }
-    setData(loaded?.version === 1 ? loaded : seedData());
+    if (loaded?.version === 1) {
+      const settings = upgradeSettings(loaded.settings);
+      if (!LANGUAGES.some((l) => l.ready && l.code === settings.language)) settings.language = "en-IN";
+      settings.demo ??= true;
+      // unfinished notes from earlier versions are kept; ones with an older shape cannot be reopened
+      const { draft: single, ...rest } = loaded as Data & { draft?: Draft | null };
+      const drafts = [...(rest.drafts ?? []), ...(single && "turns" in single ? [single] : [])]
+        .map((d, i) => ({ ...d, id: d.id ?? `draft-old-${i}`, updatedAt: d.updatedAt ?? new Date().toISOString(), demoRound: d.demoRound ?? 1, answers: d.answers ?? [], savedIds: d.savedIds ?? [] }));
+      setData({ ...rest, settings, drafts, sessions: rest.sessions ?? [], meetings: rest.meetings.map((m) => ({ ...m, home: m.home ?? [] })) });
+    } else setData(seedData());
   }, []);
 
   useEffect(() => {
@@ -39,13 +45,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((change: (d: Data) => Data) => setData((d) => (d ? change(d) : d)), []);
   const reset = useCallback(() => setData(seedData()), []);
-  const setRole = useCallback((r: Role) => {
-    setRoleState(r);
-    try { localStorage.setItem(`${KEY}:role`, r); } catch { /* optional */ }
-  }, []);
 
-  if (!data) return <p className="p-8 text-center text-slate-500">Loading your school…</p>;
-  return <Ctx.Provider value={{ data, update, reset, role, setRole, saveFailed }}>{children}</Ctx.Provider>;
+  if (!data) return <p className="p-8 text-center text-black/50">Opening Voca…</p>;
+  return <Ctx.Provider value={{ data, update, reset, saveFailed }}>{children}</Ctx.Provider>;
 }
 
 export function useStore() {

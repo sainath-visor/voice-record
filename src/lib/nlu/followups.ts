@@ -3,7 +3,7 @@ import { parseContext } from "./context";
 import { normalise } from "./index";
 
 export type Slot = "class" | "subject" | "title" | "maxMarks";
-export interface FollowUp { slot: Slot; question: string; hindi: string; options: string[] }
+export interface FollowUp { slot: Slot; question: string; options: string[] }
 
 /** Fill what can be known for certain, so we never ask for it. */
 export function fillKnown(ctx: Context, settings: Settings, students: Student[]): Context {
@@ -22,23 +22,23 @@ export function fillKnown(ctx: Context, settings: Settings, students: Student[])
 /** The single next question, or null when nothing essential is missing. */
 export function nextQuestion(ctx: Context, heard: HeardStudent[], settings: Settings): FollowUp | null {
   if (!ctx.className || !ctx.section)
-    return { slot: "class", question: ctx.className ? `Which section of class ${ctx.className}?` : "Which class and section is this?", hindi: "Yeh kaunsi class aur section hai?",
+    return { slot: "class", question: ctx.className ? `Section for class ${ctx.className}` : "Class and section",
       options: settings.classes.filter((c) => !ctx.className || c.startsWith(`${ctx.className}-`)).map((c) => `Class ${c.replace("-", " section ")}`) };
-  if (!ctx.subject) return { slot: "subject", question: "Which subject is this?", hindi: "Kaunsa subject hai?", options: settings.subjects };
-  if (!ctx.title) return { slot: "title", question: "Which test or assessment is this?", hindi: "Yeh kaunsa test hai?", options: ["Unit Test 3", "Class Test 1", "Mid Term", "Assignment 1"] };
+  if (!ctx.subject) return { slot: "subject", question: "Subject", options: settings.subjects };
+  if (!ctx.title) return { slot: "title", question: "Assessment name", options: ["Unit Test 3", "Class Test 1", "Mid Term", "Assignment 1"] };
   if (!ctx.maxMarks && heard.some((h) => !h.absent && h.maxMarks === null))
-    return { slot: "maxMarks", question: "What are the maximum marks?", hindi: "Test kitne marks ka tha?", options: ["10", "20", "25", "50", "80", "100"] };
+    return { slot: "maxMarks", question: "Maximum marks", options: ["10", "20", "25", "50", "80", "100"] };
   return null;
 }
 
-export function applyAnswer(ctx: Context, slot: Slot, answer: string): Context {
+export function applyAnswer(ctx: Context, slot: Slot, answer: string, mySubjects: string[] = []): Context {
   const text = normalise(answer).replace(/[.?!]+$/, "");
   if (!text) return ctx;
-  const found = parseContext(slot === "class" && /^\d/.test(text) ? `class ${text}` : text);
+  const found = parseContext(slot === "class" && /^\d/.test(text) ? `class ${text}` : text, mySubjects);
   const out = { ...ctx };
   if (slot === "class") {
     // when answering this question a lone lower-case letter is the section
-    const letter = text.match(/(?:^|[\s-]|\d(?:th)?)([a-d])$/i)?.[1];
+    const letter = text.match(/(?:^|[\s-]|\d(?:th)?)([a-f])$/i)?.[1];
     if (found.className) out.className = found.className;
     const section = found.section ?? letter?.toUpperCase();
     if (section) out.section = section;
