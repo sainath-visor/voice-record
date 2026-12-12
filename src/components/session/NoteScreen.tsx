@@ -117,7 +117,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           {notice && <p className="note-warn" role="alert">{notice}</p>}
           {stale && (
             <div className="note-warn flex items-center justify-between gap-2"><span>The transcript changed.</span>
-              <button className="btn btn-ink min-h-9 text-xs" onClick={() => { if (confirm("Regenerate the summary from the edited transcript? Changes made on the cards may be replaced.")) edit((d) => regenerate(d, data)); }}>Regenerate summary</button></div>
+              <button className="btn btn-ink min-h-9 text-xs" onClick={() => { if (confirm("Update the summary from your edited transcript? This may replace changes you made on the cards.")) edit((d) => regenerate(d, data)); }}>Update summary</button></div>
           )}
           {tab === "summary" && !recording && (
             <VoiceDock draft={draft} ai={ai}
@@ -133,7 +133,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           )}
           {tab === "summary" && !recording && updates && !changed && (
             <section className="rounded-2xl bg-lime/45 px-3 py-2 text-sm" role="status">
-              <p className="font-semibold">{updates.length ? "Summary updated" : "Summary unchanged: nothing new was found"}</p>
+              <p className="font-semibold">{updates.length ? "Summary updated" : "Nothing new to add to the summary"}</p>
               {updates.length > 0 && <ul className="pl-4">{updates.map((u, i) => <li key={i} className="list-disc">{u}</li>)}</ul>}
             </section>
           )}

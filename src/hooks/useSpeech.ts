@@ -88,7 +88,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     r.onerror = (e: any) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
       wanted.current = false;
-      setError(MESSAGES[e.error] ?? `Speech error: ${e.error}. Your words so far are saved.`);
+      setError(MESSAGES[e.error] ?? "The mic stopped working. Your words so far are saved.");
     };
     // phones end recognition after a pause: restart until the teacher taps stop
     r.onend = () => {
@@ -120,11 +120,11 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       failed.current = null;
       setCanRetry(false);
       if (json.text) handler.current(json.text);
-      else setError("No speech detected. Please try again.");
+      else setError("Nothing was heard. Please try again.");
     } catch {
       failed.current = audio;
       setCanRetry(true);
-      setError("AI transcription failed. Your recording is kept: try it again, or say it once more.");
+      setError("That recording could not be written down. It is saved, so you can try again or say it once more.");
       if (recogniser()) setMode("browser");
     } finally { setBusy(false); }
   }, [language]);

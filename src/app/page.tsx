@@ -155,7 +155,7 @@ export default function Home() {
   }, [finishing, speech.listening, speech.busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function finish() {
-    if (!draft || !sourceText(draft)) { setNotice("Nothing was captured yet. Tap the mic and try again."); return; }
+    if (!draft || !sourceText(draft)) { setNotice("Nothing is recorded yet. Tap the mic and try again."); return; }
     let result = organise(draft, data);
     if (extract && !demoNote) {
       // richer reading when a key is set; the built-in result stays if it fails
@@ -169,7 +169,7 @@ export default function Home() {
         if (draft.organised) { /* keep the built-in result */ }
         else if (draft.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
         else if (read.heard.length) result = reconcile(result, read, draftRoster({ ...result, context: { ...read.context, ...result.context } }, data));
-      } catch { setNotice("The AI service did not respond, so the built-in reader was used."); }
+      } catch { setNotice("The online check did not respond. Your summary was still made, so please look it over."); }
       setFinishing(false);
     }
     // after "Continue transcript", say what the new words changed

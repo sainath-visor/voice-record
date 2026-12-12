@@ -102,7 +102,7 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand }: Props) {
         </form>
       )}
       <div className="mt-1 flex justify-center gap-5 text-xs text-black/50">
-        {open.length > 0 && <button type="button" className="min-h-8 underline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? "Hide choices" : "Tap choices instead"}</button>}
+        {open.length > 0 && <button type="button" className="min-h-8 underline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? "Hide choices" : "Show choices"}</button>}
         {!typing && <button type="button" className="min-h-8 underline" onClick={() => setTyping(true)}>Type instead</button>}
       </div>
     </section>

@@ -163,9 +163,9 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                 )}
                 {r.conflict && (
                   <div className="note-warn flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Pick the mark for ${label}`}>
-                    <span>Two readings. Which is right?</span>
-                    {([["Built-in", r.conflict.rules], ["AI", r.conflict.ai]] as const).filter(([, v]) => v !== null).map(([who, v]) => (
-                      <button type="button" key={who} className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { marks: v, conflict: undefined })}>{who}: {v}</button>
+                    <span>Which mark is right?</span>
+                    {[r.conflict.rules, r.conflict.ai].filter((v) => v !== null).map((v) => (
+                      <button type="button" key={v} className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { marks: v, conflict: undefined })}>{v}</button>
                     ))}
                   </div>
                 )}

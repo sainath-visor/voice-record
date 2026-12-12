@@ -14,12 +14,12 @@ export function reconcile(draft: Draft, ai: { context: Context; heard: HeardStud
       strengths: row.strengths.length ? row.strengths : other.strengths,
       improvements: row.improvements.length ? row.improvements : other.improvements,
       observations: row.observations.length || row.strengths.length || row.improvements.length ? row.observations : other.observations };
-    if (row.absent !== other.absent) next.notes = [...row.notes, `The AI heard this student as ${other.absent ? "absent" : "present"}. Please check.`];
+    if (row.absent !== other.absent) next.notes = [...row.notes, `This student may have been ${other.absent ? "absent" : "present"}. Please check.`];
     else if (!row.absent && other.marks !== null && other.marks !== row.marks) next.conflict = { rules: row.marks, ai: other.marks };
     return next;
   });
   // a student only the AI found is shown, but has to be confirmed
   const extra = theirs.filter((r) => r.match.studentId && !rows.some((x) => x.match.studentId === r.match.studentId || x.spokenName.toLowerCase() === r.spokenName.toLowerCase()))
-    .map((r): Row => ({ ...r, match: { ...r.match, status: "check" }, notes: ["Only the AI heard this student."] }));
+    .map((r): Row => ({ ...r, match: { ...r.match, status: "check" }, notes: ["Please check this name. It was not clearly heard."] }));
   return { ...draft, context, rows: [...rows, ...extra], engine: "ai" };
 }

@@ -34,14 +34,14 @@ export default function SettingsPage() {
   const lookalike = (name: string) => existing.find((e) => !already(name) && similarity(e.name, name) >= 0.9);
 
   async function importERP() {
-    setStatus("Contacting the school ERP…");
+    setStatus("Contacting the school system…");
     try {
       const res = await fetch(`/api/erp/roster?class=${current}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       setPreview(json.students.map((x: { name: string }) => x.name));
       setStatus(`Received ${json.students.length} names from ${json.source}. Please check them.`);
-    } catch (e) { setStatus(e instanceof Error ? e.message : "Could not reach the ERP. Read the names aloud instead."); }
+    } catch (e) { setStatus(e instanceof Error ? e.message : "Could not reach the school system. Read the names aloud instead."); }
   }
 
   function confirmRoster() {
@@ -97,7 +97,7 @@ export default function SettingsPage() {
 
         {!preview && (
           <>
-            <button className="btn btn-glass w-full" onClick={importERP}>Import from school ERP (demo)</button>
+            <button className="btn btn-glass w-full" onClick={importERP}>Import from school system (demo)</button>
             <p className="text-center text-sm text-stone-500">or read the names aloud. Pause or say “next” after each name.</p>
             <Orb size="small" live={speech.listening} busy={speech.busy} onClick={speech.toggle} />
             <p className="text-center text-sm font-medium">{speech.listening ? "Listening. Tap to stop." : "Read student names"}</p>
@@ -124,7 +124,7 @@ export default function SettingsPage() {
             ))}
             <div className="flex gap-2">
               <button className="btn flex-1 btn-glass" onClick={() => setPreview(null)}>Back</button>
-              <button className="btn btn-ink flex-1" onClick={confirmRoster}>Confirm roster</button>
+              <button className="btn btn-ink flex-1" onClick={confirmRoster}>Add to class</button>
             </div>
           </div>
         )}

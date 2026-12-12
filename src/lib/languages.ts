@@ -1,4 +1,4 @@
-const soon = (code: string, name: string) => ({ code, label: `${name} (to be released soon)`, ready: false });
+const soon = (code: string, name: string) => ({ code, label: `${name} (coming soon)`, ready: false });
 
 export const LANGUAGES = [
   { code: "en-IN", label: "English (India), Hinglish", ready: true },
