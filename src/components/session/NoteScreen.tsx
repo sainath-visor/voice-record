@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES, savePlan } from "@/lib/activities";
 import { DEMO_FLOWS } from "@/lib/demo";
+import { HowUnderstood } from "./HowUnderstood";
 import { draftRoster, keepSaid, openItems, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
 import { toRow } from "@/lib/nlu";
 import { useStore } from "@/lib/store";
@@ -55,6 +56,14 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   const made = Boolean(draft.organised);
   const roster = draftRoster(draft, data);
   const card = draft.rows.find((r) => r.key === cardKey);
+  /** spoken commands. Saving something incomplete still opens the sheet that says what will happen. */
+  function command(said: "save" | "undo") {
+    if (said === "undo") {
+      if (changed) { edit(() => changed.before); setChanged(null); setReply("Undone."); }
+      else setReply("There is nothing to undo.");
+    } else if (blockers.length) setReply(blockers[0]);
+    else trySave();
+  }
   function showSource(next: Highlight) { setHighlight(next); setTab("transcript"); }
 
   // each stage opens at the top of its main tab
@@ -113,6 +122,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           {tab === "summary" && !recording && (
             <VoiceDock draft={draft} ai={ai}
               sample={demo ? relevantSample((items.some((q) => q.kind !== "step") || (items.length && flow?.fill) ? flow?.fill ?? flow?.correct : flow?.correct), draft, data) : undefined}
+              onCommand={command}
               onApply={(next, list) => { setChanged({ before: draft, list }); setReply(""); edit(() => next); }} />
           )}
           {tab === "summary" && !recording && changed && (
@@ -140,6 +150,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           )}
           {tab === "summary" && !recording && <SummaryTab draft={draft} edit={edit} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
             onGap={() => document.getElementById("voice-dock")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
+          {tab === "summary" && !recording && draft.kind === "class" && <HowUnderstood draft={draft} />}
           {tab === "transcript" && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
           {tab === "transcript" && micFailed && (
             <form className="item space-y-2 p-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onType(typed.trim()); setTyped(""); } }}>

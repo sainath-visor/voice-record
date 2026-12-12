@@ -16,7 +16,8 @@ import { DEMO_FLOWS, demoRounds } from "@/lib/demo";
 import { needsAttention } from "@/lib/insights";
 import { rosterFor } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
-import { cardsFrom, draftRoster, newDraft, organise, sourceText } from "@/lib/nlu/dialog";
+import { draftRoster, newDraft, organise, sourceText } from "@/lib/nlu/dialog";
+import { reconcile } from "@/lib/nlu/reconcile";
 import { useStore } from "@/lib/store";
 import { displayName } from "@/lib/teacher";
 import type { Draft, Speaker } from "@/lib/types";
@@ -29,6 +30,7 @@ export default function Home() {
   // every change to the open note is saved straight into its draft
   const edit = (change: (d: Draft) => Draft) => update((all) => ({ ...all, drafts: all.drafts.map((d) => (d.id === activeId ? { ...change(d), updatedAt: new Date().toISOString() } : d)) }));
   const [ai, setAi] = useState<boolean | null>(null);
+  const [extract, setExtract] = useState(false);
   const [open, setOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [notice, setNotice] = useState("");
@@ -40,7 +42,7 @@ export default function Home() {
   const saving = useRef(false);
   const [showAll, setShowAll] = useState(false);
 
-  useEffect(() => { fetch("/api/status").then((r) => r.json()).then((s) => setAi(s.ai)).catch(() => setAi(false)); }, []);
+  useEffect(() => { fetch("/api/status").then((r) => r.json()).then((s) => { setAi(s.ai); setExtract(Boolean(s.extract)); }).catch(() => setAi(false)); }, []);
 
   // one handler for both voices: the real mic and the demo player
   const addWords = (text: string, who?: Speaker) => edit((d) => {
@@ -155,7 +157,7 @@ export default function Home() {
   async function finish() {
     if (!draft || !sourceText(draft)) { setNotice("Nothing was captured yet. Tap the mic and try again."); return; }
     let result = organise(draft, data);
-    if (ai && !demoNote) {
+    if (extract && !demoNote) {
       // richer reading when a key is set; the built-in result stays if it fails
       setFinishing(true);
       try {
@@ -163,11 +165,10 @@ export default function Home() {
           body: JSON.stringify({ transcript: sourceText(draft), activity: result.activity, names: rosterFor(data.students, result.context).map((s) => s.name), subjects: data.settings.subjects }) });
         if (!res.ok) throw new Error();
         const read = await res.json();
-        if (draft.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
-        else if (read.heard.length && draft.rows.length === 0) {
-          const context = { ...read.context, ...result.context };
-          result = { ...result, context, rows: cardsFrom(read.heard, draftRoster({ ...result, context }, data)), engine: "ai" };
-        }
+        // after "Continue transcript" the teacher may have edited, so nothing is replaced
+        if (draft.organised) { /* keep the built-in result */ }
+        else if (draft.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
+        else if (read.heard.length) result = reconcile(result, read, draftRoster({ ...result, context: { ...read.context, ...result.context } }, data));
       } catch { setNotice("The AI service did not respond, so the built-in reader was used."); }
       setFinishing(false);
     }

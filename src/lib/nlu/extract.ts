@@ -18,7 +18,7 @@ function findMarks(text: string): MarkHit[] {
     // the name was followed directly by a number: "Priya 22"
     { re: new RegExp(`^[\\s,:-]*${N}(?!\\s*(?:th|st|nd|rd|times))(?=$|[\\s,.;])`, "gi"), marks: 1 },
     // corrections: "sorry, 19"
-    { re: new RegExp(`\\b(?:sorry|actually|no wait|i mean|correction)[\\s,]+(?:it(?:'s| is| was)\\s+)?${N}\\b`, "gi"), marks: 1 },
+    { re: new RegExp(`\\b(?:sorry|actually|no wait|i mean|correction|make that|scratch that)[\\s,]+(?:it(?:'s| is| was)\\s+)?${N}\\b`, "gi"), marks: 1 },
     // "no, 16", "nahi nahi 16", "not 18, 15"
     { re: new RegExp(`(?<=(?:^|[,.;])\\s*)(?:no|nahin?(?:\\s+nahin?)?)[\\s,]+${N}\\b`, "gi"), marks: 1 },
     { re: new RegExp(`\\bnot\\s+\\d{1,3}(?:\\.\\d)?[\\s,]+(?:but\\s+)?${N}\\b`, "gi"), marks: 1 },

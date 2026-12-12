@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useTalk } from "@/hooks/useTalk";
 import { describeChanges } from "@/lib/nlu/changes";
-import { answerItem, draftRoster, fillByVoice, keepSaid, openItems, type Question } from "@/lib/nlu/dialog";
+import { answerItem, draftRoster, fillByVoice, isSaveCommand, isUndoCommand, keepSaid, openItems, type Question } from "@/lib/nlu/dialog";
 import { useStore } from "@/lib/store";
 import type { Draft } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -13,6 +13,7 @@ interface Props {
   /** demo mode: what the sample voice will say */
   sample?: string;
   onApply: (next: Draft, changes: string[]) => void;
+  onCommand: (command: "save" | "undo") => void;
 }
 
 /** An example of how to say one missing item. */
@@ -30,7 +31,7 @@ function hint(q: Question, d: Draft, roster: ReturnType<typeof draftRoster>): st
  * Sits at the top of the summary: what is missing, and a mic to say it all in one go.
  * Tapping a choice also works, and typing is there for when talking is not possible.
  */
-export function VoiceDock({ draft, ai, sample, onApply }: Props) {
+export function VoiceDock({ draft, ai, sample, onApply, onCommand }: Props) {
   const { data } = useStore();
   // voice comes first; tapping and typing are opened only when asked for
   const [typing, setTyping] = useState(false);
@@ -41,6 +42,7 @@ export function VoiceDock({ draft, ai, sample, onApply }: Props) {
   const roster = draftRoster(draft, data);
 
   function apply(said: string) {
+    if (isSaveCommand(said) || isUndoCommand(said)) { setMissed(""); onCommand(isSaveCommand(said) ? "save" : "undo"); return; }
     const result = fillByVoice(draft, data, said);
     const changes = describeChanges(draft, result.draft, data);
     if (!changes.length && !result.filled) { setMissed(said); return; }
@@ -87,6 +89,7 @@ export function VoiceDock({ draft, ai, sample, onApply }: Props) {
         <p className="text-sm font-semibold" aria-live="polite">
           {talk.live ? (sample !== undefined ? "Listening to the sample…" : "Listening. Tap when you finish.") : talk.busy ? "Writing it down…" : open.length ? "Tap and say it all in one go" : "Tap and say what to add or change"}
         </p>
+        <p className="text-[11px] text-black/45">You can also say “save” or “undo”.</p>
         <p className="mt-0.5 text-xs text-black/55">{talk.said || talk.interim ? `${talk.said} ${talk.interim}` : sample !== undefined ? `Sample voice: “${sample}”` : `For example: “${example || "Priya got 23, and she helps her classmates"}”`}</p>
       </div>
       {talk.error && <p className="note-warn mt-2">{talk.error}</p>}

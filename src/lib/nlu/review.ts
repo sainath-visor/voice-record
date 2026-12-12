@@ -16,6 +16,7 @@ export function rowIssues(row: Row, rows: Row[], ctx: Context): Issue[] {
   if (!id) issues.push({ level: "block", text: row.match.candidates.length ? "Which student is this? Please choose." : `"${row.spokenName}" is not on this class list. Choose a student or remove the card.` });
   else if (row.match.status === "check") issues.push({ level: "block", text: `Heard "${row.spokenName}". Please confirm the student.` });
   if (id && rows.some((r) => r.key !== row.key && r.match.studentId === id)) issues.push({ level: "block", text: "This student appears twice." });
+  if (row.conflict) issues.push({ level: "block", text: `Two readings of the mark for ${row.spokenName}. Please pick one.` });
   if (!row.absent) {
     const max = maxFor(row, ctx);
     if (row.marks === null) issues.push({ level: "warn", text: "Marks not heard. Add them, or save without marks." });
@@ -43,6 +44,7 @@ export function correctRow(row: Row, utterance: string): Row {
     improvements: merge(row.improvements, heard.improvements),
     observations: merge(row.observations, heard.observations),
     notes: gotMarks ? [] : row.notes,
+    conflict: gotMarks || heard.absent ? undefined : row.conflict,
   };
 }
 

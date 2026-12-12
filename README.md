@@ -60,6 +60,10 @@ In demo mode, **Continue transcript** plays up to two more stretches of sample l
 - English (India), Hindi and Hinglish for class updates. Parent-meeting sorting is built mainly for English. Other Indian languages show as "to be released soon"
 - All insights are counted from saved records
 
+## Voice commands and checking the work
+
+On the summary mic, say **save** or **undo**. Under a class summary, **How Voca understood this** shows what was heard, how it was split by student and why each name was accepted or held. With a Gemini key, a mark the AI and the built-in reader disagree on is held until you pick one.
+
 ## Optional AI key
 
 Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and restart. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
@@ -87,6 +91,8 @@ mic -> speech to text -> understanding -> name matching -> follow-ups -> review 
 ```bash
 npm test
 ```
+
+`npm run eval` scores the built-in reader on 40 awkward sentences and lists the ones it still gets wrong.
 
 The tests cover the parser, name matching, missing-detail inputs, corrections, saving and the AI routes (with Gemini stubbed).
 

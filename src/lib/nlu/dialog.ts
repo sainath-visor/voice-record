@@ -87,7 +87,7 @@ function mergeRows(rows: Row[], heard: HeardStudent[], roster: Student[]): Row[]
     if (at < 0) { out.push(fresh); continue; }
     const r = out[at];
     const changed = r.marks !== null && h.marks !== null && r.marks !== h.marks ? [`Two marks were said (${r.marks}, then ${h.marks}). Using ${h.marks}.`] : [];
-    out[at] = { ...r, marks: h.marks ?? r.marks, maxMarks: h.maxMarks ?? r.maxMarks, absent: h.absent || (h.marks === null && r.absent),
+    out[at] = { ...r, conflict: h.marks !== null || h.absent ? undefined : r.conflict, marks: h.marks ?? r.marks, maxMarks: h.maxMarks ?? r.maxMarks, absent: h.absent || (h.marks === null && r.absent),
       strengths: union(r.strengths, h.strengths), improvements: union(r.improvements, h.improvements), observations: union(r.observations, h.observations), notes: union(r.notes.filter((n) => !changed.length || !n.startsWith("Two marks")), [...h.notes, ...changed]) };
   }
   return out;
@@ -247,15 +247,15 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
     const student = pickStudent(text, row, draftRoster(d, data));
     return student && { ...d, rows: patch({ match: { status: "confident", studentId: student.id, candidates: [student.id] } }) };
   }
-  if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, row.key], rows: patch({ marks: null, maxMarks: null, notes: [] }) };
+  if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, row.key], rows: patch({ conflict: undefined, marks: null, maxMarks: null, notes: [] }) };
   const heard = extractStudent(row.spokenName, text);
-  if (heard.absent) return { ...d, rows: patch({ absent: true, marks: null, maxMarks: null, notes: [] }) };
+  if (heard.absent) return { ...d, rows: patch({ conflict: undefined, absent: true, marks: null, maxMarks: null, notes: [] }) };
   if (/\d\s*(?:or|ya)\s+\d/i.test(text)) return null;
   const bare = text.match(/\d{1,3}(?:\.\d)?/);
   const marks = heard.marks ?? (bare ? Number(bare[0]) : null);
   const max = d.context.maxMarks ?? row.maxMarks;
   if (marks === null || (max && marks > max)) return null;
-  return { ...d, rows: patch({ marks, maxMarks: null, absent: false, notes: [] }) };
+  return { ...d, rows: patch({ conflict: undefined, marks, maxMarks: null, absent: false, notes: [] }) };
 }
 
 /** Does this part of a sentence clearly answer this gap? Stricter than a direct answer. */
@@ -348,6 +348,9 @@ export function relevantSample(sample: string | undefined, d: Draft, data: Data)
   const useful = sample.split(/(?<=\.)\s+/).filter((sentence) => fillByVoice(d, data, sentence).filled > 0);
   return useful.length ? useful.join(" ") : undefined;
 }
+
+/** "Undo" on its own takes back the last change. */
+export const isUndoCommand = (text: string) => /^(?:please\s+)?(?:undo(?:\s+(?:that|it|karo|the last change))?|wapas karo)(?:\s+please)?$/i.test(text.replace(/[.!?,]/g, "").trim());
 
 /** Only a short, explicit command saves. Ordinary sentences containing "save" do not. */
 export const isSaveCommand = (text: string) =>

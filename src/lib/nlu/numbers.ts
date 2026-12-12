@@ -12,7 +12,8 @@ const HINDI: Record<string, number> = {
 const DEVANAGARI = "एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस".split(" ");
 
 export function wordsToDigits(text: string): string {
-  let t = text;
+  // the Hindi full stop sits inside the Devanagari block, so it must go before words are matched
+  let t = text.replace(/[।॥]/g, ".");
   DEVANAGARI.forEach((w, i) => {
     t = t.replace(new RegExp(`(?<![\\u0900-\\u097F])${w}(?![\\u0900-\\u097F])`, "g"), String(i + 1));
   });

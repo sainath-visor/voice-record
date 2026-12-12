@@ -141,6 +141,14 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
                   </button>
                 </div>
+                {r.conflict && (
+                  <div className="note-warn flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Pick the mark for ${label}`}>
+                    <span>Two readings. Which is right?</span>
+                    {([["Built-in", r.conflict.rules], ["AI", r.conflict.ai]] as const).filter(([, v]) => v !== null).map(([who, v]) => (
+                      <button type="button" key={who} className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { marks: v, conflict: undefined })}>{who}: {v}</button>
+                    ))}
+                  </div>
+                )}
                 {problem && <p className="text-xs font-medium text-amber-800">{problem.question}</p>}
                 {duplicate && <p className="note-block">{duplicate.text}</p>}
                 {r.notes.map((n) => <p key={n} className="text-xs text-amber-800">{n}</p>)}

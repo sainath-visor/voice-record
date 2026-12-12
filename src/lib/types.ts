@@ -26,7 +26,11 @@ export type MatchStatus = "confident" | "check" | "unknown";
 export interface Match { status: MatchStatus; studentId: string | null; candidates: string[] }
 
 /** One editable review card. */
-export interface Row extends HeardStudent { key: string; match: Match }
+export interface Row extends HeardStudent {
+  key: string; match: Match;
+  /** the AI and the built-in reader heard different marks; the teacher picks */
+  conflict?: { rules: number | null; ai: number | null };
+}
 
 export type Speaker = "Teacher" | "Parent";
 export interface Turn { speaker: Speaker; text: string }
