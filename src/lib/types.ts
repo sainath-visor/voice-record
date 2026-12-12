@@ -13,6 +13,8 @@ export interface MeetingFields {
 export interface Meeting extends MeetingFields { id: string; studentId: string; date: string }
 
 export interface Context { className?: string; section?: string; subject?: string; title?: string; maxMarks?: number;
+  /** when the test was held, if not today */
+  date?: string;
   /** the class was not said; it was worked out from who was named */
   classFromNames?: boolean }
 

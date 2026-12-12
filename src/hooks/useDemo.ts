@@ -74,5 +74,5 @@ export function useDemo(onText: (text: string, speaker?: Speaker) => void): Demo
   const cancel = useCallback(() => { queue.current = []; cutOff.current = undefined; setError(""); halt(); }, [halt]);
   useEffect(() => cancel, [cancel]);
 
-  return Object.assign({ listening, busy: false, interim, speaker, error, mode: "browser" as const, start, stop, cancel, toggle: () => (listening ? stop() : start()) }, { load, pending, flush });
+  return Object.assign({ listening, busy: false, interim, speaker, error, mode: "browser" as const, canRetry: false, retry: () => {}, start, stop, cancel, toggle: () => (listening ? stop() : start()) }, { load, pending, flush });
 }

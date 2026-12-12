@@ -3,6 +3,7 @@ import { average } from "@/lib/insights";
 import { useStore } from "@/lib/store";
 import type { Assessment } from "@/lib/types";
 import { Item, Line } from "./Item";
+import { TestEditor } from "./TestEditor";
 
 /** A test card that opens to show every student's marks. */
 export function TestItem({ test }: { test: Assessment }) {
@@ -17,6 +18,7 @@ export function TestItem({ test }: { test: Assessment }) {
         const s = data.students.find((x) => x.id === r.studentId);
         return s && <Line key={r.id} href={`/students/${s.id}`} left={s.name} right={r.absent ? "Absent" : r.marks ?? "–"} />;
       })}
+      <TestEditor test={test} />
     </Item>
   );
 }

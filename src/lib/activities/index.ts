@@ -45,6 +45,15 @@ export function savePlan(d: Draft): SavePlan {
   return { ready, held, gaps };
 }
 
+/** "Untitled test (12 Dec)", then "(12 Dec, 2)": readable, and never the name of an earlier one. */
+function untitled(data: Data, date: string): string {
+  const day = new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  for (let n = 1; ; n++) {
+    const title = `Untitled test (${day}${n > 1 ? `, ${n}` : ""})`;
+    if (!data.assessments.some((a) => a.title === title)) return title;
+  }
+}
+
 const assessment: Activity = {
   id: "assessment",
   label: "Student assessment",
@@ -57,7 +66,8 @@ const assessment: Activity = {
     const c = draft.context;
     const subject = c.subject ?? "General";
     // an unnamed test gets a unique name, so it can never overwrite another unnamed one
-    const title = c.title?.trim() || `Untitled test (${new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" })})`;
+    const date = c.date ?? today;
+    const title = c.title?.trim() || untitled(data, date);
     const student = (r: Row) => data.students.find((s) => s.id === r.match.studentId)!;
     const merge = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])];
     let assessments = data.assessments, records = data.records;
@@ -68,7 +78,7 @@ const assessment: Activity = {
       const same = assessments.find((a) => a.className === className && a.section === section && a.subject === subject && a.title.toLowerCase() === title.toLowerCase());
       // a total of 0 means "not given"
       const maxMarks = c.maxMarks ?? same?.maxMarks ?? rows.find((r) => r.maxMarks)?.maxMarks ?? 0;
-      const target = { ...(same ?? { id: uid("A"), className, section, subject, title, date: today }), maxMarks };
+      const target = { ...(same ?? { id: uid("A"), className, section, subject, title, date }), maxMarks };
       assessments = same ? assessments.map((a) => (a.id === same.id ? target : a)) : [...assessments, target];
       const ids = rows.map((r) => r.match.studentId!);
       // adding to a saved test never erases earlier marks or feedback

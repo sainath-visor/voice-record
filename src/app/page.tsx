@@ -192,11 +192,12 @@ export default function Home() {
     const left = result.remaining;
     update(() => ({ ...result.data, drafts: left ? result.data.drafts.map((d) => (d.id === draft.id ? left : d)) : result.data.drafts.filter((d) => d.id !== draft.id) }));
     setOpen(false);
+    leaveHistory();
     setSaved({ message: result.message, ids: result.studentIds, waiting: left ? { id: left.id, count: left.rows.length } : null });
     window.scrollTo(0, 0);
   }
 
-  function close() {
+  function close(fromBack = false) {
     // leaving keeps the note as a draft; a note with nothing in it is not worth keeping
     if (demoNote) demo.flush();
     else mic.cancel();
@@ -204,7 +205,20 @@ export default function Home() {
     update((all) => ({ ...all, drafts: all.drafts.filter((d) => d.id !== leaving || sourceText(d)) }));
     setOpen(false);
     setFinishing(false);
+    if (fromBack !== true) leaveHistory();
   }
+
+  const closer = useRef(close);
+  closer.current = close;
+  useEffect(() => {
+    if (!open) return;
+    if (!window.history.state?.vocaNote) window.history.pushState({ ...window.history.state, vocaNote: true }, "");
+    const back = () => closer.current(true);
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, [open]);
+  /** drop the extra history entry when the note is closed from the screen itself */
+  const leaveHistory = () => { if (window.history.state?.vocaNote) window.history.back(); };
 
   const picker = picking && <DemoPicker kind={picking} onPick={pickFlow} onOwnVoice={ownVoice} onClose={() => setPicking(null)} />;
 
@@ -261,11 +275,15 @@ export default function Home() {
         <section className="space-y-2">
           <h2 className="h2">Drafts ({drafts.length})</h2>
           {drafts.slice(0, showAll ? undefined : 3).map((d) => (
-            <button type="button" key={d.id} onClick={() => reopen(d.id)} className="item flex w-full items-center gap-3 px-4 py-3 text-left">
+            <div key={d.id} className="flex items-stretch gap-1.5">
+            <button type="button" onClick={() => reopen(d.id)} className="item flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left">
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{draftTitle(d)}</span>
                 <span className="block text-xs text-black/55">{d.stage === "review" ? "Summary ready to check" : "Recording paused"} · {new Date(d.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></span>
               <Icon name="arrow" className="h-4 w-4 shrink-0 text-black/40" />
             </button>
+            <button type="button" className="item grid w-11 shrink-0 place-items-center" aria-label={`Delete draft ${draftTitle(d)}`}
+              onClick={() => { if (confirm("Delete this draft? Saved records stay.")) update((all) => ({ ...all, drafts: all.drafts.filter((x) => x.id !== d.id) })); }}><Icon name="close" className="h-4 w-4 text-black/50" /></button>
+            </div>
           ))}
           {drafts.length > 3 && <button type="button" className="min-h-9 text-sm font-medium underline" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${drafts.length}`}</button>}
         </section>

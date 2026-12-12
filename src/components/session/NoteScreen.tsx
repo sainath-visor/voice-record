@@ -166,6 +166,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
         {recording ? (
           <>
             {speech.error && <p className="note-warn" role="alert">{speech.error}</p>}
+            {speech.canRetry && !speech.busy && <button type="button" className="btn btn-glass w-full" onClick={speech.retry}>Try that recording again</button>}
             {draft.kind === "meeting" && !demo && (
               <div className="flex items-center gap-2" role="group" aria-label="Who is speaking">
                 <span className="text-xs text-black/55">Speaking now:</span>

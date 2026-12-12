@@ -3,6 +3,7 @@ import { draftRoster, openItems } from "@/lib/nlu/dialog";
 import { parseContext } from "@/lib/nlu/context";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
 import { maxFor, rowIssues } from "@/lib/nlu/review";
+import { addStudent } from "@/lib/records";
 import { turnsBehind } from "@/lib/nlu/source";
 import { normalise, rosterFor, toRow } from "@/lib/nlu";
 import { useStore } from "@/lib/store";
@@ -31,7 +32,7 @@ const gap = "rounded-xl border border-dashed border-amber-500 bg-amber-50 text-a
 
 /** The organised view: every detail sits in its card, and every gap can be tapped. */
 export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Props) {
-  const { data } = useStore();
+  const { data, update } = useStore();
   const items = openItems(draft, data);
   const c = draft.context;
   const roster = draftRoster(draft, data);
@@ -52,6 +53,19 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
     ask({
       title: "Change student", pickFrom: roster, sample: demo ? "Priya Nair" : undefined,
       onSubmit: (v) => { const s = roster.find((x) => x.name.toLowerCase() === v.replace(/[.]/g, "").toLowerCase()); if (s) setRow(r.key, { match: { status: "confident", studentId: s.id, candidates: [s.id] } }); return Boolean(s); },
+    });
+  }
+
+  /** a name that is not on the list can be added to the class, spelling checked first */
+  function addNew(r: Row) {
+    ask({
+      title: `Add to class ${c.className} ${c.section}`, value: r.spokenName,
+      onSubmit: (v) => {
+        const made = addStudent(data, v.replace(/[.]+$/, ""), c.className!, c.section!);
+        update(() => made.data);
+        setRow(r.key, { match: { status: "confident", studentId: made.id, candidates: [made.id] } });
+        return true;
+      },
     });
   }
 
@@ -117,6 +131,9 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                 {slot === "class" && value && c.classFromNames && <span className="block text-[10px] text-black/50">From the student names</span>}
               </button>
             ))}
+            <label className="item block min-h-14 px-3 py-2"><span className="block text-[11px] text-black/50">Test date</span>
+              <input type="date" className="w-full bg-transparent text-sm font-semibold" max={new Date().toLocaleDateString("en-CA")} value={c.date ?? new Date().toLocaleDateString("en-CA")}
+                onChange={(e) => edit((d) => ({ ...d, context: { ...d.context, date: e.target.value || undefined } }))} /></label>
           </div>
           {draft.rows.map((r) => {
             const s = student(r);
@@ -141,6 +158,9 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
                   </button>
                 </div>
+                {r.match.status === "unknown" && r.spokenName && c.className && c.section && (
+                  <button type="button" className="chip !min-h-9 !text-xs" onClick={() => addNew(r)}>+ Add {r.spokenName} as a new student</button>
+                )}
                 {r.conflict && (
                   <div className="note-warn flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Pick the mark for ${label}`}>
                     <span>Two readings. Which is right?</span>

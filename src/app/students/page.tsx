@@ -38,7 +38,9 @@ export default function StudentsPage() {
   const help = needsAttention(data, students);
   const tests = data.assessments.filter((a) => chosen(`${a.className}-${a.section}`)).sort((a, b) => b.date.localeCompare(a.date) || a.subject.localeCompare(b.subject));
   const classAverage = average(points.flatMap((p) => p.percent ?? []));
-  const found = students.filter((s) => s.name.toLowerCase().includes(query.toLowerCase()));
+  // a search looks through every class, not only the one selected
+  const searching = query.trim().length > 0;
+  const found = searching ? data.students.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase())) : students;
 
   return (
     <div className="space-y-4">
@@ -56,11 +58,11 @@ export default function StudentsPage() {
 
       {view === "list" && (
         <section className="space-y-2">
-          <input className="field" placeholder="Search by name" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="field" placeholder="Search all classes by name" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
           {found.map((s) => {
             const avg = average(history(data, s.id).flatMap((p) => p.percent ?? []));
             return <Item key={s.id} href={`/students/${s.id}`} lead={<Avatar name={s.name} size="h-10 w-10 text-xs" />} title={s.name}
-              sub={`${cls === "all" ? `${s.className} ${s.section} · ` : ""}Roll ${s.rollNo}${help.some((h) => h.student.id === s.id) ? " · Needs help" : ""}`} right={<b>{avg === null ? "New" : `${avg}%`}</b>} />;
+              sub={`${cls === "all" || searching ? `${s.className} ${s.section} · ` : ""}Roll ${s.rollNo}${help.some((h) => h.student.id === s.id) ? " · Needs help" : ""}`} right={<b>{avg === null ? "New" : `${avg}%`}</b>} />;
           })}
           {!found.length && <p className="item p-4 text-sm">{students.length ? "No student with that name." : "No students yet. Add them in Settings."}</p>}
         </section>

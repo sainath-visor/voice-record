@@ -103,31 +103,45 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     r.start();
   }, [language]);
 
+  /** the last recording the server could not read, so nothing has to be said again */
+  const failed = useRef<Blob | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
+
+  const send = useCallback(async (audio: Blob) => {
+    setBusy(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("audio", audio);
+      body.append("language", language);
+      const res = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(45000) });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      failed.current = null;
+      setCanRetry(false);
+      if (json.text) handler.current(json.text);
+      else setError("No speech detected. Please try again.");
+    } catch {
+      failed.current = audio;
+      setCanRetry(true);
+      setError("AI transcription failed. Your recording is kept: try it again, or say it once more.");
+      if (recogniser()) setMode("browser");
+    } finally { setBusy(false); }
+  }, [language]);
+  const retry = useCallback(() => { if (failed.current) send(failed.current); }, [send]);
+
   const startRecording = useCallback(async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true } });
     const m = new MediaRecorder(stream);
     const chunks: Blob[] = [];
     m.ondataavailable = (e) => chunks.push(e.data);
-    m.onstop = async () => {
+    m.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      setBusy(true);
-      try {
-        const body = new FormData();
-        body.append("audio", new Blob(chunks, { type: m.mimeType }));
-        body.append("language", language);
-        const res = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(45000) });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error);
-        if (json.text) handler.current(json.text);
-        else setError("No speech detected. Please try again.");
-      } catch {
-        setError("AI transcription failed. Please say that part again, or type it.");
-        if (recogniser()) setMode("browser");
-      } finally { setBusy(false); }
+      send(new Blob(chunks, { type: m.mimeType }));
     };
     media.current = m;
     m.start();
-  }, [language]);
+  }, [send]);
 
   const start = useCallback(async () => {
     setError("");
@@ -142,5 +156,5 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     }
   }, [mode, startBrowser, startRecording]);
 
-  return { listening, busy, interim, error, mode, start, stop, cancel, toggle: () => (listening ? stop() : start()) };
+  return { listening, busy, interim, error, mode, canRetry, retry, start, stop, cancel, toggle: () => (listening ? stop() : start()) };
 }

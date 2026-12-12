@@ -8,6 +8,8 @@ import { Item, Line } from "@/components/Item";
 import { Segments } from "@/components/Segments";
 import { Tiles } from "@/components/Tiles";
 import { TrendPanel } from "@/components/TrendPanel";
+import { RecordEditor } from "@/components/RecordEditor";
+import { deleteMeeting } from "@/lib/records";
 import { MeetingSummary } from "@/components/session/MeetingSummary";
 import { average, bySubject, history, testTrend, topicPatterns, topicsIn, type Point } from "@/lib/insights";
 import { useStore } from "@/lib/store";
@@ -17,7 +19,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-
 
 export default function StudentProfile() {
   const { id } = useParams<{ id: string }>();
-  const { data } = useStore();
+  const { data, update } = useStore();
   const [subject, setSubject] = useState("All");
   const [detail, setDetail] = useState<string | null>(null);
   const student = data.students.find((s) => s.id === id);
@@ -85,6 +87,7 @@ export default function StudentProfile() {
           {meetings.map((m, i) => (
             <Item key={m.id} title="Parent meeting" sub={day(m.date)} startOpen={i === 0}>
               <MeetingSummary meeting={m} />
+              <button type="button" className="mt-2 min-h-9 text-xs font-semibold text-red-800 underline" onClick={() => { if (confirm("Delete this meeting summary?")) update((d) => deleteMeeting(d, m.id)); }}>Delete meeting</button>
             </Item>
           ))}
         </section>
@@ -108,6 +111,7 @@ export default function StudentProfile() {
           return (
             <Item key={p.recordId} title={`${p.subject} · ${p.title}`} sub={day(p.date)} right={<b>{score(p)}</b>}>
               {notes.length ? notes.map((n) => <Line key={n} left={n} />) : <p>No notes for this test.</p>}
+              {data.records.filter((r) => r.id === p.recordId).map((r) => <RecordEditor key={r.id} record={r} max={p.max ?? 0} />)}
             </Item>
           );
         })}

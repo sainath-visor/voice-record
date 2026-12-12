@@ -1,4 +1,5 @@
 "use client";
+import { RosterList } from "@/components/RosterList";
 import { useState } from "react";
 import { Orb } from "@/components/flow/Orb";
 import { Brand } from "@/components/Brand";
@@ -92,7 +93,7 @@ export default function SettingsPage() {
             return <button key={c} className={`chip ${c === current ? "chip-on" : ""}`} onClick={() => { speech.stop(); setTarget(c); setPreview(null); setDictated(""); setStatus(""); }}>{c.replace("-", " ")} · {count || "empty"}</button>;
           })}
         </div>
-        {existing.length > 0 && <p className="text-sm text-stone-600">{existing.map((e) => e.name).join(", ")}</p>}
+        {existing.length > 0 && <RosterList key={current} students={existing} />}
 
         {!preview && (
           <>

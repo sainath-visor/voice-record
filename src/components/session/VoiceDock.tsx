@@ -63,35 +63,36 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand }: Props) {
 
   return (
     <section id="voice-dock" aria-label={title} className={`rounded-3xl p-3 ${required ? "border border-amber-400 bg-amber-50/90" : "item"}`}>
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="flex items-center gap-3">
+        <div className="shrink-0"><Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} /></div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="text-xs font-medium" aria-live="polite">
+            {talk.live ? (sample !== undefined ? "Listening to the sample…" : "Listening. Tap when you finish.") : talk.busy ? "Writing it down…" : "Tap the mic and say it. “Save” and “undo” work too."}
+          </p>
+        </div>
+      </div>
       {open.length > 0 && (
-        <ul className="mt-2 space-y-1.5">
+        <ul className="mt-2 flex flex-wrap gap-1.5">
           {open.map((q) => {
             const heard = !hearing.some((h) => h.id === q.id);
             // class choices read "8 A"; long lists stay in the card editors
             const chips = (q.kind === "slot" ? q.options.slice(0, 6) : q.options).map((o) => ({ ...o, label: q.slot === "class" ? o.label.replace(/^Class | section/g, "") : o.label }));
             return (
-              <li key={q.id} className={`rounded-2xl px-3 py-2 ${heard ? "bg-lime/50" : "bg-white/70"}`}>
-                <p className="flex items-start gap-2 text-sm font-medium">
-                  <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full ${heard ? "bg-ink text-white" : "border-2 border-dashed border-amber-500"}`}>{heard && <Icon name="check" className="h-2.5 w-2.5" />}</span>
+              <li key={q.id} className={`rounded-2xl px-2.5 py-1.5 ${heard ? "bg-lime/50" : "bg-white/80"} ${choosing ? "w-full" : ""}`}>
+                <p className="flex items-center gap-1.5 text-xs font-medium">
+                  <span className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full ${heard ? "bg-ink text-white" : "border-2 border-dashed border-amber-500"}`}>{heard && <Icon name="check" className="h-2.5 w-2.5" />}</span>
                   <span>{q.question}{q.kind === "step" && <span className="font-normal text-black/45"> (optional)</span>}</span>
                 </p>
                 {choosing && !heard && !talk.live && chips.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 pl-6">{chips.map((o) => <button type="button" key={o.value} className="chip !min-h-8 !px-3 !text-xs" onClick={() => tap(q, o.value)}>{o.label}</button>)}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">{chips.map((o) => <button type="button" key={o.value} className="chip !min-h-8 !px-3 !text-xs" onClick={() => tap(q, o.value)}>{o.label}</button>)}</div>
                 )}
               </li>
             );
           })}
         </ul>
       )}
-      <div className="mt-2 text-center">
-        <Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} />
-        <p className="text-sm font-semibold" aria-live="polite">
-          {talk.live ? (sample !== undefined ? "Listening to the sample…" : "Listening. Tap when you finish.") : talk.busy ? "Writing it down…" : open.length ? "Tap and say it all in one go" : "Tap and say what to add or change"}
-        </p>
-        <p className="text-[11px] text-black/45">You can also say “save” or “undo”.</p>
-        <p className="mt-0.5 text-xs text-black/55">{talk.said || talk.interim ? `${talk.said} ${talk.interim}` : sample !== undefined ? `Sample voice: “${sample}”` : `For example: “${example || "Priya got 23, and she helps her classmates"}”`}</p>
-      </div>
+      <p className="mt-1.5 text-xs text-black/55">{talk.said || talk.interim ? `${talk.said} ${talk.interim}` : sample !== undefined ? `Sample voice: “${sample}”` : `For example: “${example || "Priya got 23, and she helps her classmates"}”`}</p>
       {talk.error && <p className="note-warn mt-2">{talk.error}</p>}
       {missed && <p className="note-warn mt-2">“{missed}” did not match anything. Say the student’s name with the detail.</p>}
       {typing && (
