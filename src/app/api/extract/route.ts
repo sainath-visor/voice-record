@@ -1,7 +1,9 @@
 import { askGemini, hasKey } from "@/lib/gemini";
+import { tooMany } from "@/lib/limit";
 import { clean, prompt, SCHEMA } from "@/lib/ai-extract";
 
 export async function POST(req: Request) {
+  if (tooMany(req)) return Response.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
   if (!hasKey()) return Response.json({ error: "AI key not set" }, { status: 501 });
   const body = await req.json().catch(() => null);
   if (typeof body?.transcript !== "string" || !body.transcript.trim() || body.transcript.length > 20000)

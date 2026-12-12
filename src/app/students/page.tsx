@@ -1,4 +1,5 @@
 "use client";
+import { AskVoca } from "@/components/AskVoca";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Brand } from "@/components/Brand";
@@ -46,6 +47,7 @@ export default function StudentsPage() {
     <div className="space-y-4">
       <Brand />
       <h1 className="h1">Students</h1>
+      <AskVoca />
       <Segments label="Class" options={[["all", "All my classes"] as const, ...classes.map((c) => [c, `Class ${c.replace("-", " ")}`] as const)]} value={cls} onChange={(c) => show(view, c)} />
       <Tiles active={view === "tests" ? null : view} onPick={(id) => show(id as View)} tiles={[
         { id: "insights", value: classAverage === null ? "–" : `${classAverage}%`, label: "Class average", tint: "!bg-lime/45" },

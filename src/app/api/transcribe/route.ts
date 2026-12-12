@@ -1,4 +1,5 @@
-import { askGemini } from "@/lib/gemini";
+import { askGemini, hasKey } from "@/lib/gemini";
+import { tooMany } from "@/lib/limit";
 import { hasAnySttKey, sttProvider } from "@/lib/stt";
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,7 @@ async function transcribeWhisper(audio: Blob, language: string): Promise<string>
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
+  if (tooMany(req)) return Response.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
   if (!hasAnySttKey()) return Response.json({ error: "No STT API key configured" }, { status: 501 });
 
   const form = await req.formData().catch(() => null);
@@ -64,15 +66,18 @@ export async function POST(req: Request) {
 
   const language = String(form!.get("language") || "en-IN");
 
-  try {
-    const p = sttProvider();
-    const text =
-      p === "deepgram" ? await transcribeDeepgram(audio, language) :
-      p === "whisper"  ? await transcribeWhisper(audio, language)  :
-                         await transcribeGemini(audio, language);
-    return Response.json({ text });
-  } catch (e) {
-    console.error(e);
-    return Response.json({ error: "STT transcription failed" }, { status: 502 });
+  // the chosen service first, then any other with a key, so one outage does not stop the teacher
+  const services = [
+    { name: "gemini", ready: hasKey(), run: transcribeGemini },
+    { name: "deepgram", ready: Boolean(process.env.DEEPGRAM_API_KEY), run: transcribeDeepgram },
+    { name: "whisper", ready: Boolean(process.env.OPENAI_API_KEY), run: transcribeWhisper },
+  ].filter((s) => s.ready).sort((x, y) => Number(y.name === sttProvider()) - Number(x.name === sttProvider()));
+  for (const service of services) {
+    try {
+      return Response.json({ text: await service.run(audio, language) });
+    } catch (e) {
+      console.error(service.name, e);
+    }
   }
+  return Response.json({ error: "STT transcription failed" }, { status: 502 });
 }

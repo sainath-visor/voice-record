@@ -1,4 +1,5 @@
 "use client";
+import { Backup } from "@/components/Backup";
 import { RosterList } from "@/components/RosterList";
 import { useState } from "react";
 import { Orb } from "@/components/flow/Orb";
@@ -144,6 +145,7 @@ export default function SettingsPage() {
             <button className="btn w-full border border-red-300 bg-white/60 text-red-800" onClick={() => { if (confirm(`Delete all ${data.drafts.length} drafts? Saved records stay.`)) update((d) => ({ ...d, drafts: [] })); }}>Clear all drafts</button>
           </Item>
         )}
+        <Item title="Backup and export" sub="Keep a copy of your records"><Backup /></Item>
         <Item title="Reset demo data" sub="Everything is saved only on this device">
           <p className="mb-2">This removes your changes and brings back the demo school.</p>
           <button className="btn w-full border border-red-300 bg-white/60 text-red-800" onClick={() => { if (confirm("Delete all changes on this device and restore the demo school?")) { speech.stop(); reset(); } }}>Reset now</button>

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { Icon } from "./Icon";
 
@@ -10,6 +10,8 @@ const TABS = [["/", "Home", "home"], ["/students", "Students", "students"], ["/s
 export function Shell({ children }: { children: ReactNode }) {
   const { saveFailed } = useStore();
   const path = usePathname();
+  // lets the app open without a network, and be added to the home screen
+  useEffect(() => { if (process.env.NODE_ENV === "production") navigator.serviceWorker?.register("/sw.js").catch(() => {}); }, []);
   return (
     <>
       <main className="mx-auto w-full max-w-md px-4 pt-5 pb-32 md:max-w-2xl">

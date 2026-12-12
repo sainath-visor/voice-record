@@ -104,3 +104,10 @@ The tests cover the parser, name matching, missing-detail inputs, corrections, s
 - Recognition accuracy has not been measured on real classroom audio
 - Chrome's speech recognition may send audio to Google. With a key, audio, transcript and class names go to Gemini. Real student use needs consent and DPDP Act compliance
 
+## Backup, offline and asking
+
+- Settings, Backup and export: save a copy of all records, restore it, or download marks as a CSV for Excel.
+- The app opens without a network after one visit and can be added to the home screen. Browser speech recognition still needs the internet, so type when offline.
+- On the Students page, ask "how is Rahul doing?", "who needs help?" or "class 8 A average" and Voca reads the answer aloud.
+- If one speech service fails and another has a key, the server tries it. The AI routes allow 30 calls a minute from one address. This is not a login.
+
