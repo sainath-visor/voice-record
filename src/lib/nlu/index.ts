@@ -2,6 +2,7 @@ import type { ActivityId, Context, HeardStudent, Match, MeetingFields, Row, Stud
 import { parseContext } from "./context";
 import { extractStudent } from "./extract";
 import { matchName } from "./match";
+import { prepare } from "./prepare";
 import { wordsToDigits } from "./numbers";
 import { romanise } from "./hindi";
 import { parseMeeting } from "./ptm";
@@ -16,24 +17,26 @@ export function detectActivity(text: string): ActivityId {
   return person && talk ? "ptm" : "assessment";
 }
 
-export interface Parsed { context: Context; heard: HeardStudent[]; meeting: MeetingFields }
+export interface Parsed { context: Context; heard: HeardStudent[]; meeting: MeetingFields; unapplied?: string[] }
 
 /** The built-in parser. Needs no key and no network. */
 export function parseTranscript(transcript: string, roster: Student[], activity: ActivityId, mySubjects: string[] = []): Parsed {
-  const text = normalise(transcript);
+  const said = normalise(transcript);
+  const { text, unapplied } = activity === "assessment" ? prepare(said, roster) : { text: said, unapplied: [] };
   const { header, segments } = findSegments(text, roster, mySubjects);
   // what was said before the first student wins; later text only fills gaps
   const context: Context = { ...parseContext(text, mySubjects), ...parseContext(header, mySubjects) };
   const heard = segments.map((s) => extractStudent(s.spokenName, s.text));
   if (activity === "assessment") {
-    if (context.maxMarks === undefined) {
+    // the total said up front beats anything said later, such as "next test is out of 50"
+    const upFront = parseContext(header, mySubjects).maxMarks ?? header.match(/\bout of (\d{1,3})\b/i)?.[1];
+    if (upFront !== undefined) context.maxMarks = Number(upFront);
+    else if (context.maxMarks === undefined) {
       const maxima = heard.map((h) => h.maxMarks).filter((m): m is number => m !== null);
-      const headerMax = header.match(/\bout of (\d{1,3})\b/i);
-      if (headerMax) context.maxMarks = Number(headerMax[1]);
-      else if (maxima.length) context.maxMarks = mostCommon(maxima);
+      if (maxima.length) context.maxMarks = mostCommon(maxima);
     }
     heard.forEach((h) => fillFullMarks(h, context.maxMarks));
-    return { context, heard, meeting: parseMeeting("") };
+    return { context, heard, meeting: parseMeeting(""), unapplied };
   }
   // a meeting is about one child: keep the first one that matches the roster
   const subject = segments.find((s) => matchName(s.spokenName, roster).status !== "unknown")

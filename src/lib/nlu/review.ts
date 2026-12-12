@@ -2,6 +2,7 @@ import type { Context, Row, Student } from "../types";
 import { extractStudent } from "./extract";
 import { normalise, toRow } from "./index";
 import { matchName } from "./match";
+import { prepare } from "./prepare";
 import { findSegments } from "./segment";
 
 export interface Issue { level: "block" | "warn"; text: string }
@@ -37,7 +38,7 @@ export function correctRow(row: Row, utterance: string): Row {
     ...row,
     marks: heard.absent ? null : gotMarks ? heard.marks : row.marks,
     maxMarks: heard.maxMarks ?? row.maxMarks,
-    absent: heard.absent ? true : gotMarks ? false : row.absent,
+    absent: heard.absent ? true : gotMarks || /\bnot absent\b/i.test(text) ? false : row.absent,
     strengths: merge(row.strengths, heard.strengths),
     improvements: merge(row.improvements, heard.improvements),
     observations: merge(row.observations, heard.observations),
@@ -47,7 +48,7 @@ export function correctRow(row: Row, utterance: string): Row {
 
 /** A review-screen correction such as "Priya got 23" or "change Rahul to 19". */
 export function applyCorrection(rows: Row[], utterance: string, roster: Student[]): { rows: Row[]; message: string } {
-  const text = normalise(utterance);
+  const text = prepare(normalise(utterance), roster).text;
   const { segments } = findSegments(text, roster);
   const named = segments[0]?.spokenName
     ?? roster.map((s) => s.name.split(" ")[0]).find((n) => new RegExp(`\\b${n}\\b`, "i").test(text));
@@ -55,6 +56,10 @@ export function applyCorrection(rows: Row[], utterance: string, roster: Student[
   const target = matchName(named, roster);
   const ids = target.studentId ? [target.studentId] : target.candidates;
   const hits = rows.filter((r) => (r.match.studentId && ids.includes(r.match.studentId)) || r.spokenName.toLowerCase() === named.toLowerCase());
+  if (/\b(?:remove|delete)\b|\bhata (?:do|dijiye)\b/i.test(text) && !/\d/.test(text) && !/\b(?:absent|mark|point|note)/i.test(text)) {
+    if (hits.length !== 1) return { rows, message: hits.length ? `More than one card matches ${named}. Remove it on the card.` : `There is no card for ${named}.` };
+    return { rows: rows.filter((r) => r.key !== hits[0].key), message: `Removed ${named}.` };
+  }
   // a student who is not on screen yet is added, so an interrupted round can simply continue
   if (!hits.length && segments.length) {
     const added = segments.map((s) => toRow(extractStudent(s.spokenName, s.text), roster));
@@ -63,5 +68,7 @@ export function applyCorrection(rows: Row[], utterance: string, roster: Student[
   if (hits.length !== 1) return { rows, message: hits.length ? `More than one card matches ${named}. Use the mic on the right card.` : `There is no card for ${named}.` };
   let rest = segments[0]?.text ?? text.slice(text.toLowerCase().indexOf(named.toLowerCase()) + named.length);
   rest = rest.replace(/^[\s,]*(?:'s\s+)?(?:marks?\s+)?(?:to|should be|is|=)\s+(?=\d)/i, "marks ").replace(/^'s\s+/, "");
-  return { rows: rows.map((r) => (r.key === hits[0].key ? correctRow(r, rest) : r)), message: `Updated ${named}.` };
+  const next = correctRow(hits[0], rest);
+  if (JSON.stringify(next) === JSON.stringify(hits[0])) return { rows, message: `Nothing changed for ${named}. Try: ${named} got 23.` };
+  return { rows: rows.map((r) => (r.key === hits[0].key ? next : r)), message: `Updated ${named}.` };
 }

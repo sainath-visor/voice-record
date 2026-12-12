@@ -138,7 +138,8 @@ export function organise(d: Draft, data: Data): Draft {
   const heard = parsed.heard.map((h) => { const copy = { ...h, observations: [...h.observations], notes: [...h.notes] }; fillFullMarks(copy, context.maxMarks); return copy; });
   // coming back to a student, in the same breath or later, always lands on the same card
   const rows = mergeRows(added !== null ? d.rows : [], heard, roster);
-  const general = union(added !== null ? d.general : [], generalNotes(added ?? text, roster, subjects));
+  const notUsed = (parsed.unapplied ?? []).map((s) => `Not added to anyone: "${s}". Say each mark with the student's name.`);
+  const general = union(added !== null ? d.general : [], [...generalNotes(added ?? text, roster, subjects).filter((s) => !notUsed.some((n) => n.includes(s))), ...notUsed]);
   return { ...d, context, rows, general, organised: text };
 }
 
@@ -249,6 +250,7 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
   if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, row.key], rows: patch({ marks: null, maxMarks: null, notes: [] }) };
   const heard = extractStudent(row.spokenName, text);
   if (heard.absent) return { ...d, rows: patch({ absent: true, marks: null, maxMarks: null, notes: [] }) };
+  if (/\d\s*(?:or|ya)\s+\d/i.test(text)) return null;
   const bare = text.match(/\d{1,3}(?:\.\d)?/);
   const marks = heard.marks ?? (bare ? Number(bare[0]) : null);
   const max = d.context.maxMarks ?? row.maxMarks;
@@ -306,7 +308,7 @@ export function fillByVoice(d: Draft, data: Data, speech: string): { draft: Draf
   let corrected = "";
   if (leftover.length && draft.kind === "class") {
     const result = applyCorrection(draft.rows, leftover.join(". "), draftRoster(draft, data));
-    if (/^(Updated|Added)/.test(result.message)) { draft = { ...draft, rows: result.rows }; corrected = result.message; }
+    if (/^(Updated|Added|Removed)/.test(result.message)) { draft = { ...draft, rows: result.rows }; corrected = result.message; }
   }
   if (leftover.length && draft.kind === "meeting") {
     const more = parseConversation([{ speaker: "Teacher", text: leftover.map((l) => `${l}.`).join(" ") }]);

@@ -41,7 +41,7 @@ Demo mode plays **sample voices instead of using your mic**. Only the voice (and
 
 In demo mode, **Continue transcript** plays up to two more stretches of sample lines, and the summary mic plays a sample answer or correction.
 
-**To use your own voice:** Settings → Demo mode → Off.
+**To use your own voice:** tap **Use my voice** at the top of the example list. This turns demo mode off; you can turn it on again in Settings.
 
 ### With your voice
 - **Class update:** "Class 8 section A, Mathematics, out of 25. Rahul scored 18. He is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent."

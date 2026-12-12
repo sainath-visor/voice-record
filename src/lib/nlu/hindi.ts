@@ -46,6 +46,9 @@ export function romanise(text: string): string {
   for (const [hi, en] of VOCAB) {
     t = t.replace(new RegExp(`(?<![\\u0900-\\u097F])${hi}(?![\\u0900-\\u097F])`, "g"), en);
   }
+  // section letters are read as letters: "class 8 ए" is section A, not E
+  const letters: Record<string, string> = { "ए": "A", "बी": "B", "सी": "C", "डी": "D" };
+  t = t.replace(/((?:class\s*\d{1,2}|section)[\s-]*)(ए|बी|सी|डी)(?![\u0900-\u097F])/g, (_m, before: string, l: string) => before + letters[l]);
   return t.replace(/[ऀ-ॿ]+/g, (w) => {
     const r = transliterate(w);
     return r.charAt(0).toUpperCase() + r.slice(1);

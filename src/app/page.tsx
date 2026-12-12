@@ -108,6 +108,15 @@ export default function Home() {
     begin(kind, id, replacing);
   }
 
+  /** leaves demo mode for good and starts listening, inside the same tap so the browser allows the mic */
+  function ownVoice() {
+    const kind = picking!;
+    const replacing = open && draft?.demoFlow ? draft.id : undefined;
+    setPicking(null);
+    update((all) => ({ ...all, settings: { ...all.settings, demo: false } }));
+    begin(kind, undefined, replacing);
+  }
+
   function reopen(id: string) {
     reset();
     demo.cancel();
@@ -196,7 +205,7 @@ export default function Home() {
     setFinishing(false);
   }
 
-  const picker = picking && <DemoPicker kind={picking} onPick={pickFlow} onClose={() => setPicking(null)} />;
+  const picker = picking && <DemoPicker kind={picking} onPick={pickFlow} onOwnVoice={ownVoice} onClose={() => setPicking(null)} />;
 
   if (open && draft) return <><NoteScreen draft={draft} edit={edit} ai={Boolean(ai)} speech={speech} speaker={speaker}
     setSpeaker={setSpeaker} demo={demoNote ? { flowId: draft.demoFlow!, onChange: () => { demo.stop(); setPicking(draft.kind); } } : undefined} finishing={finishing} notice={notice} updates={updates} onType={(text) => addWords(text)} onDone={done} onResume={resume} onClose={close} onSave={save} />{picker}</>;

@@ -12,6 +12,7 @@ const STOP = new Set(("a an the and but also he she they his her their him them 
   "ke ko ne ki ka hai hain tha thi mein me se aur lekin magar par bhi toh yeh woh uska uski unka usne accha achha acha acchi achhi bahut kamzor aaye aaya mile mila " +
   "algebra geometry fractions grammar reading writing handwriting spelling comprehension arithmetic physics chemistry biology history geography civics he's she's keep keeps overall also however " +
   "nahi nahin haan bas " +
+  "mean upon been papa mummy else sabko sab sabhi everybody kaha bola said says there here present remove delete swap change " +
   "solving problem skills concept concepts participation attention focus practice practise more really quite").split(" "));
 
 // What typically follows a name when a teacher starts talking about a new student.
