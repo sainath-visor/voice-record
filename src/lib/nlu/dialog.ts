@@ -2,6 +2,7 @@
 // from a tap, typing or speech. Voca never speaks. Pure functions, so each step is testable.
 import type { Context, Data, Draft, HeardStudent, Row, Student, Turn } from "../types";
 import { parseContext } from "./context";
+import { isClassRemark } from "./prepare";
 import { ACTION, FOLLOW_UP, formatTurns, parseConversation } from "./conversation";
 import { extractStudent } from "./extract";
 import { applyAnswer, fillKnown, type Slot } from "./followups";
@@ -72,8 +73,10 @@ function withClass(context: Context, heard: HeardStudent[], data: Data): Context
 /** Remarks said before or without any student. Class and test details are not repeated here. */
 function generalNotes(text: string, roster: Student[], subjects: string[]): string[] {
   const { header } = findSegments(normalise(text), roster, subjects);
-  return header.split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) =>
-    s.split(/\s+/).length >= 4 && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s));
+  // said after a student's name, it is still about the class
+  const later = normalise(text).slice(header.length).split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) => isClassRemark(s, roster));
+  return union(later, header.split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) =>
+    s.split(/\s+/).length >= 4 && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s)));
 }
 
 const union = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.some((y) => y.toLowerCase() === x.toLowerCase()))];

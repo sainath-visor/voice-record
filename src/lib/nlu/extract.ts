@@ -55,6 +55,9 @@ export function extractStudent(spokenName: string, text: string): HeardStudent {
   let rest = text;
   if (ABSENT.test(rest)) { out.absent = true; rest = rest.replace(ABSENT, ". "); }
   const hits = findMarks(rest);
+  // "Rahul is good at algebra, 18": the only number, said last
+  const tail = !hits.length && (rest.match(/\d+/g)?.length === 1) ? rest.match(/,\s*(\d{1,3}(?:\.\d)?)\s*[.!]?\s*$/) : null;
+  if (tail) hits.push({ marks: Number(tail[1]), max: null, at: tail.index!, text: tail[0] });
   const unsure = rest.match(/\b(\d{1,3})\s+(?:or|ya)\s+(\d{1,3})\b/i);
   if (unsure) {
     out.notes.push(`Heard "${unsure[0]}". Please add the right mark.`);

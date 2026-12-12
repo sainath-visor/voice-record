@@ -39,7 +39,7 @@ export const CASES: [string, Want][] = [
   ["Rahul got only 9 marks, needs to improve geometry.", { Rahul: 9 }],
   ["Roll number 1 got 18.", { Rahul: 18 }],
   ["Sharma got 18.", { Rahul: 18 }],
-  ["Priya scored 22, roll number 6 got 12.", { Priya: 22 }],
+  ["Priya scored 22, roll number 6 got 12.", { Priya: 22, Vikram: 12 }],
   ["Rahul's marks are 18 and Priya's are 22.", { Rahul: 18, Priya: 22 }],
   ["Full marks to Priya.", { Priya: 25 }],
   ["Priya got full marks.", { Priya: 25 }],
