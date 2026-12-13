@@ -1,7 +1,7 @@
-import { askGemini, hasKey } from "@/lib/gemini";
+import { askGemini } from "@/lib/gemini";
 import { blocked, readLimited } from "@/lib/guard";
 import { LANGUAGES } from "@/lib/languages";
-import { hasAnySttKey, sttProvider } from "@/lib/stt";
+import { hasAnySttKey, sttOrder, type SttProvider } from "@/lib/stt";
 
 // ---------------------------------------------------------------------------
 // Provider implementations
@@ -52,6 +52,44 @@ async function transcribeWhisper(audio: Blob, language: string): Promise<string>
   return (json?.text ?? "").trim();
 }
 
+/** Posts a recording as a form and returns the parsed reply. */
+async function upload(name: string, url: string, headers: Record<string, string>, audio: Blob, fields: Record<string, string>) {
+  const type = (audio.type || "audio/webm").split(";")[0];
+  const form = new FormData();
+  form.append("file", new Blob([audio], { type }), `audio.${type.split("/")[1]}`);
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  const res = await fetch(url, { method: "POST", headers, body: form, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`${name} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+// Sarvam: built for Indian languages. "translit" writes them in Latin letters, which the parser reads.
+// This direct call is meant for recordings under 30 seconds; a longer one passes to the next service.
+async function transcribeSarvam(audio: Blob, language: string, spoken: string[]): Promise<string> {
+  const json = await upload("Sarvam", "https://api.sarvam.ai/speech-to-text", { "api-subscription-key": process.env.SARVAM_API_KEY! }, audio,
+    { model: process.env.SARVAM_MODEL || "saaras:v4", mode: "translit", language_code: spoken.length > 1 ? "unknown" : language });
+  return (json?.transcript ?? "").trim();
+}
+
+async function transcribeElevenLabs(audio: Blob, language: string, spoken: string[]): Promise<string> {
+  const json = await upload("ElevenLabs", "https://api.elevenlabs.io/v1/speech-to-text", { "xi-api-key": process.env.ELEVENLABS_API_KEY! }, audio,
+    // with several languages picked, the service detects which one is being spoken
+    { model_id: process.env.ELEVENLABS_MODEL || "scribe_v2", ...(spoken.length > 1 ? {} : { language_code: language.split("-")[0] }) });
+  return (json?.text ?? "").trim();
+}
+
+// Any server that speaks the OpenAI transcription format, such as an open model the school hosts itself.
+async function transcribeCustom(audio: Blob, language: string): Promise<string> {
+  const headers: Record<string, string> = process.env.STT_API_KEY ? { Authorization: `Bearer ${process.env.STT_API_KEY}` } : {};
+  const json = await upload("Custom", process.env.STT_URL!, headers, audio, { model: process.env.STT_MODEL || "whisper-1", language: language.split("-")[0] });
+  return (json?.text ?? "").trim();
+}
+
+const RUN: Record<SttProvider, (audio: Blob, language: string, spoken: string[]) => Promise<string>> = {
+  gemini: transcribeGemini, sarvam: transcribeSarvam, elevenlabs: transcribeElevenLabs,
+  deepgram: transcribeDeepgram, whisper: transcribeWhisper, custom: transcribeCustom,
+};
+
 // ---------------------------------------------------------------------------
 // Route
 // ---------------------------------------------------------------------------
@@ -75,17 +113,12 @@ export async function POST(req: Request) {
   const language = offered(asked) ? asked : "en-IN";
   const spoken = LANGUAGES.filter((l) => String(form!.get("languages")).split(",").includes(l.code)).map((l) => l.label);
 
-  // the chosen service first, then any other with a key, so one outage does not stop the teacher
-  const services = [
-    { name: "gemini", ready: hasKey(), run: transcribeGemini },
-    { name: "deepgram", ready: Boolean(process.env.DEEPGRAM_API_KEY), run: transcribeDeepgram },
-    { name: "whisper", ready: Boolean(process.env.OPENAI_API_KEY), run: transcribeWhisper },
-  ].filter((s) => s.ready).sort((x, y) => Number(y.name === sttProvider()) - Number(x.name === sttProvider()));
-  for (const service of services) {
+  // the chosen service first, then any other that is ready, so one outage does not stop the teacher
+  for (const name of sttOrder()) {
     try {
-      return Response.json({ text: await service.run(audio, language, spoken) });
+      return Response.json({ text: await RUN[name](audio, language, spoken) });
     } catch (e) {
-      console.error(service.name, e);
+      console.error(name, e);
     }
   }
   return Response.json({ error: "STT transcription failed" }, { status: 502 });

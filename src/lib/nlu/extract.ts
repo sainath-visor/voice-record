@@ -11,7 +11,7 @@ function findMarks(text: string): MarkHit[] {
     { re: new RegExp(`(?:\\b(?:scored|got|ko|ke|ne)\\s+)?\\b${N}\\s*(?:mein|me|main)\\s+se\\s+${N}(?:\\s*(?:marks?|number))?(?:\\s+(?:aaye|aaya|aye|aya|mile|mila|laaye|laye))?(?:\\s+(?:hain|hai))?`, "gi"), marks: 2, max: 1 },
     { re: new RegExp(`(?:\\b(?:has\\s+)?(?:scored|got|gets|obtained|secured|received|marks(?:\\s+(?:is|are|to))?)\\s+)?(?<!\\d)${N}\\s*(?:out of|upon|/)\\s*${N}(?:\\s*marks?)?`, "gi"), marks: 1, max: 2 },
     { re: new RegExp(`\\b(?:scored|score is|got|gets|obtained|secured|received|marks?(?:\\s+(?:is|are|to|should be))?)\\s+(?:only\\s+)?${N}(?:\\s*marks?)?\\b`, "gi"), marks: 1 },
-    { re: new RegExp(`\\b${N}\\s*(?:marks?|number|ank)\\b(?!\\s*(?:ka|ki|ke)?\\s*(?:test|exam|paper))(?:\\s+(?:aaye|aaya|mile|mila))?(?:\\s+(?:hain|hai))?`, "gi"), marks: 1 },
+    { re: new RegExp(`\\b${N}\\s*(?:marks?|number|ank)\\b(?!\\s*(?:ka|ki|ke)?\\s*(?:test|exam|paper))(?:\\s+(?:aaye|aaya|mile|mila|liye|laaye|laye))?(?:\\s+(?:hain|hai))?`, "gi"), marks: 1 },
     { re: new RegExp(`\\b(?:ke|ko|ne)\\s+${N}(?:\\s+(?:aaye|aaya|aye|aya|mile|mila|laaye|laye))(?:\\s+(?:hain|hai))?`, "gi"), marks: 1 },
     // "Priya ko 22", "Rahul ko 20 karo"
     { re: new RegExp(`^[\\s,:-]*(?:ko|ke|ne)\\s+${N}(?=$|\\s*[,.;]|\\s+(?:karo|kar do|kardo)\\b)(?:\\s+(?:karo|kar do|kardo))?`, "gi"), marks: 1 },
@@ -39,6 +39,16 @@ const OBSERVE = /\b(particip\w*|homework|attenti\w*|behavio\w*|attendance|talkat
 const STRENGTH = /\b(good|great|excellent|strong|outstanding|brilliant|very well|doing well|well done|improved|improving|confident|mastered|clear (?:concepts|understanding)|understands|accha|achha|acha|acchi|achhi|acche|badhiya|shandaar|mazboot|tez)\b/i;
 
 const BREAKS = /[.!?;]+(?!\d)|,|\b(?=(?:but|however|although|lekin|magar)\b)|\b(?=(?:he|she|they)\s+(?:is|are|has|needs?|should|can|was|also|participates|does|did|keeps|got)\b)|\b(?=and\s+(?:needs?|should|has|is|good|very|excellent|weak)\b)|\b(?=(?<!(?:he|she|they|and|but|also|lekin)\s)needs? to\b)/i;
+
+const ADVICE = /\b(?:needs?|weak (?:in|at)|struggl\w*|has to|should (?:improve|work|practi[cs]e|focus|revise))\b/i;
+
+/** "good in algebra needs practice in geometry": the praise and the advice are separate points. */
+function splitAdvice(clause: string): string[] {
+  const at = clause.match(ADVICE)?.index;
+  if (!at) return [clause];
+  const before = clause.slice(0, at);
+  return STRENGTH.test(before) && !IMPROVE.test(before) ? [before, clause.slice(at)] : [clause];
+}
 
 function tidy(clause: string): string {
   let c = clause.trim();
@@ -73,7 +83,7 @@ export function extractStudent(spokenName: string, text: string): HeardStudent {
   // a number that was heard but not used must never vanish quietly
   const stray = rest.match(/(?<!\b(?:test|quiz|assignment|roll|class|chapter|exercise|section|grade|unit|number|no|out of|lesson|question|table of)\s*)\b\d{1,3}(?:\.\d)?\b(?!\s*(?:th|st|nd|rd|times|weeks?|days?|months?|minutes?|hours?|questions?|chapters?|sums?|%))/i);
   if (stray && !unsure) out.notes.push(`Heard "${stray[0]}" but did not use it as a mark. Please check.`);
-  for (const raw of rest.split(new RegExp(BREAKS, "gi"))) {
+  for (const raw of rest.split(new RegExp(BREAKS, "gi")).flatMap((c) => splitAdvice(c ?? ""))) {
     const clause = tidy(raw ?? "");
     if (clause.replace(/[^A-Za-z]/g, "").length < 4 || /^(sorry|actually|no wait|i mean|okay|next|then|correction|next is|and next|first|firstly|good morning)$/i.test(clause)) continue;
     if (/\bnot absent\b/i.test(clause)) continue;

@@ -29,6 +29,14 @@ The class is worked out from the students named when it is not said. **Every unf
 
 5. **Save at any time.** You never need every detail. Missing marks are left empty; without a test name it is saved as "Untitled test"; without total marks, marks are saved with no percentage. The only cards held back are ones that could put wrong data on a student (unclear or unknown name, same student twice, impossible mark). Voca tells you which, saves the rest, and keeps those in your draft.
 
+## Share with parent (prototype)
+
+On a student's page, **Share with parent** shows the update a parent would get: the latest mark, one strength and one thing to work on. Nothing is sent. Parent, student and administrator screens are not built; only the teacher's screen is.
+
+## Speech services
+
+The server picks the service from `STT_PROVIDER`: `gemini`, `sarvam`, `elevenlabs`, `deepgram`, `whisper`, or `custom` for your own OpenAI-compatible server. See `.env.example`. If one fails, the next one that is set up is tried. The Sarvam and ElevenLabs connectors are tested with stand-in replies only, and Sarvam's direct call takes recordings under 30 seconds.
+
 ## Demo mode (off by default)
 
 Voca listens to your own voice by default. Turn on demo mode in **Settings** to try it without a mic. Demo mode plays **sample voices instead of using your mic**. Only the voice (and the dropped connection) is simulated; organising, filling and saving are the real code. When you tap the mic, pick an example:
@@ -84,7 +92,7 @@ mic -> speech to text -> understanding -> name matching -> follow-ups -> review 
 | `src/lib/activities/` | Activity registry (assessment, meeting). Attendance would be a new entry |
 | `src/hooks/useSpeech.ts` | Web Speech API and the recording path for AI transcription |
 | `src/lib/insights.ts` | Trends and patterns |
-| `src/app/api/` | Optional Gemini routes and the demo ERP |
+| `src/app/api/` | Optional speech and AI routes, the demo ERP and the parent update prototype |
 
 ## Tests
 

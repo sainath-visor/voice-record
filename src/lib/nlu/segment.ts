@@ -27,6 +27,10 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
   const surnames = new Set(roster.map((r) => r.name.split(" ").slice(1).join(" ").toLowerCase()));
   const mentions: { name: string; start: number; end: number }[] = [];
 
+  // a roll number that could not be turned into a name yet still starts a card of its own
+  for (const m of text.matchAll(/\broll\s+(?:number\s+|no\s+)?\d{1,3}\b/gi))
+    mentions.push({ name: m[0], start: m.index, end: m.index + m[0].length });
+
   for (let i = 0; i < tokens.length; i++) {
     const { word, start } = tokens[i];
     let end = tokens[i].end;
@@ -51,6 +55,7 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
     if (hasSurname) i++;
   }
 
+  mentions.sort((a, b) => a.start - b.start);
   const segments = mentions.map((m, i) => ({
     spokenName: m.name,
     text: text.slice(m.end, mentions[i + 1]?.start ?? text.length).trim(),

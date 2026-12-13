@@ -41,8 +41,16 @@ export function similarity(a: string, b: string): number {
 
 const firstName = (n: string) => n.split(" ")[0];
 
+/** A child referred to by number. Kept as the name until the class is known. */
+export const ROLL_NAME = /^roll (?:number |no )?(\d{1,3})$/i;
+
 export function matchName(spoken: string, roster: Student[]): Match {
   const s = spoken.trim().toLowerCase();
+  const roll = s.match(ROLL_NAME);
+  if (roll) {
+    const hit = roster.filter((r) => r.rollNo === Number(roll[1]));
+    return hit.length === 1 ? { status: "confident", studentId: hit[0].id, candidates: [hit[0].id] } : { status: "unknown", studentId: null, candidates: [] };
+  }
   const exact = roster.filter((r) => r.name.toLowerCase() === s || firstName(r.name).toLowerCase() === s);
   if (exact.length === 1) return { status: "confident", studentId: exact[0].id, candidates: [exact[0].id] };
   if (exact.length > 1) return { status: "check", studentId: null, candidates: exact.map((r) => r.id) };

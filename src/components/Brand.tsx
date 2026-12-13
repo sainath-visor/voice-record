@@ -2,7 +2,7 @@
  * The Voca mark: a speech bubble holding a "V", in the colours of the mic's glow.
  * The same drawing is used for the browser tab icon (src/app/icon.svg).
  */
-export function Mark({ className = "h-12 w-12" }: { className?: string }) {
+export function Mark({ className = "h-12 w-12", plain = false }: { className?: string; plain?: boolean }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <defs>
@@ -14,7 +14,7 @@ export function Mark({ className = "h-12 w-12" }: { className?: string }) {
       </defs>
       {/* round bubble with its tail at the lower left */}
       <path d="M32 3C15.8 3 3 15.300 3 31c0 6.400 2.100 12.200 5.800 16.900L5.500 58.200c-.6 1.800 1.100 3.400 2.900 2.800l11.800-4.300c3.600 1.500 7.600 2.300 11.800 2.300 16.2 0 29-12.300 29-28S48.2 3 32 3Z" fill="#0d0d0b" />
-      <path d="M20.500 21.500 32 42l11.500-20.500" fill="none" stroke="url(#voca-v)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20.500 21.500 32 42l11.500-20.500" fill="none" stroke={plain ? "#fff" : "url(#voca-v)"} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -7,7 +7,7 @@ import { ACTION, FOLLOW_UP, formatTurns, parseConversation } from "./conversatio
 import { extractStudent } from "./extract";
 import { applyAnswer, fillKnown, type Slot } from "./followups";
 import { fillFullMarks, normalise, parseTranscript, rosterFor, toRow } from "./index";
-import { matchName, similarity } from "./match";
+import { matchName, ROLL_NAME, similarity } from "./match";
 import { emptyMeeting } from "./ptm";
 import { applyCorrection, correctRow, maxFor } from "./review";
 import { findSegments } from "./segment";
@@ -66,7 +66,8 @@ export function classFromNames(names: string[], data: Data, className?: string):
 /** Fills in the class and section from the named students when they were not said. */
 function withClass(context: Context, heard: HeardStudent[], data: Data): Context {
   if (context.className && context.section) return context;
-  const found = classFromNames(heard.map((h) => h.spokenName), data, context.className);
+  // a roll number exists in every class, so it says nothing about which one
+  const found = classFromNames(heard.map((h) => h.spokenName).filter((n) => !ROLL_NAME.test(n)), data, context.className);
   return found ? { ...context, ...found, classFromNames: true } : context;
 }
 

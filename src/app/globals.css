@@ -19,8 +19,6 @@ body { @apply bg-cream font-sans text-ink antialiased; }
   background:
     radial-gradient(60% 45% at 0% 88%, #d3ecb0 0%, transparent 70%),
     radial-gradient(65% 45% at 105% 62%, #ffd3a1 0%, transparent 70%),
-    radial-gradient(55% 35% at 100% 0%, #f6bdb0 0%, transparent 72%),
-    radial-gradient(70% 45% at 8% 4%, #c9c7c0 0%, transparent 72%),
     #ece6dd;
 }
 

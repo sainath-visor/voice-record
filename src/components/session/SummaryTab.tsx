@@ -1,10 +1,12 @@
 "use client";
-import { draftRoster, openItems } from "@/lib/nlu/dialog";
+import { useState } from "react";
+import { answerItem, draftRoster, openItems } from "@/lib/nlu/dialog";
 import { parseContext } from "@/lib/nlu/context";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
 import { maxFor, rowIssues } from "@/lib/nlu/review";
-import { addStudent } from "@/lib/records";
+import { addStudent, removeStudent, renameStudent } from "@/lib/records";
 import { turnsBehind } from "@/lib/nlu/source";
+import { ROLL_NAME } from "@/lib/nlu/match";
 import { normalise, rosterFor, toRow } from "@/lib/nlu";
 import { useStore } from "@/lib/store";
 import type { Draft, MeetingFields, Row } from "@/lib/types";
@@ -56,18 +58,27 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
     });
   }
 
-  /** a name that is not on the list can be added to the class, spelling checked first */
+  /** students added from a card in this sitting, so one tap can be taken back */
+  const [added, setAdded] = useState<{ id: string; rowKey: string; before: Row["match"] }[]>([]);
+
+  /** one tap adds a name that is not on the list; Undo and Fix spelling sit beside it */
   function addNew(r: Row) {
-    ask({
-      title: `Add to class ${c.className} ${c.section}`, value: r.spokenName,
-      onSubmit: (v) => {
-        const made = addStudent(data, v.replace(/[.]+$/, ""), c.className!, c.section!);
-        update(() => made.data);
-        setRow(r.key, { match: { status: "confident", studentId: made.id, candidates: [made.id] } });
-        return true;
-      },
-    });
+    const made = addStudent(data, r.spokenName.replace(/[.]+$/, ""), c.className!, c.section!);
+    update(() => made.data);
+    setRow(r.key, { match: { status: "confident", studentId: made.id, candidates: [made.id] } });
+    setAdded((a) => [...a, { id: made.id, rowKey: r.key, before: r.match }]);
   }
+
+  function undoAdd(entry: (typeof added)[number]) {
+    update((d) => removeStudent(d, entry.id));
+    setRow(entry.rowKey, { match: entry.before });
+    setAdded((a) => a.filter((x) => x.id !== entry.id));
+  }
+
+  const fixSpelling = (id: string, name: string) => ask({
+    title: "Fix spelling", value: name,
+    onSubmit: (v) => { update((d) => renameStudent(d, id, v.replace(/[.]+$/, ""))); return Boolean(v.trim()); },
+  });
 
   function changeFact(slot: "class" | "subject" | "title" | "maxMarks", label: string, current: string) {
     if (items.some((q) => q.slot === slot)) return onGap();
@@ -142,6 +153,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             const who = mine.find((q) => q.kind === "who");
             const duplicate = rowIssues(r, draft.rows, c).find((i) => i.text.includes("twice"));
             const label = s?.name ?? r.spokenName;
+            const fresh = added.find((x) => x.rowKey === r.key && x.id === s?.id);
             const empty = SECTIONS.every(([key]) => !r[key].length);
             return (
               <article key={r.key} className={`item space-y-2 p-3 ${mine.length ? "!border-amber-400" : ""}`}>
@@ -158,7 +170,21 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
                   </button>
                 </div>
-                {r.match.status === "unknown" && r.spokenName && c.className && c.section && (
+                {who && who.options.some((o) => o.value !== "remove") && (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={who.question}>
+                    {who.options.filter((o) => o.value !== "remove").map((o) => (
+                      <button type="button" key={o.value} className="chip !min-h-9 !text-xs" onClick={() => edit((d) => answerItem(d, data, who, o.value) ?? d)}>{o.label}</button>
+                    ))}
+                  </div>
+                )}
+                {fresh && s && (
+                  <p className="flex flex-wrap items-center gap-3 rounded-xl bg-lime/45 px-2.5 py-1 text-xs" role="status">
+                    <span>Added to class {s.className} {s.section}</span>
+                    <button type="button" className="min-h-8 font-semibold underline" onClick={() => undoAdd(fresh)}>Undo</button>
+                    <button type="button" className="min-h-8 font-semibold underline" onClick={() => fixSpelling(s.id, s.name)}>Fix spelling</button>
+                  </p>
+                )}
+                {r.match.status === "unknown" && r.spokenName && !ROLL_NAME.test(r.spokenName) && c.className && c.section && (
                   <button type="button" className="chip !min-h-9 !text-xs" onClick={() => addNew(r)}>+ Add {r.spokenName} as a new student</button>
                 )}
                 {r.conflict && (

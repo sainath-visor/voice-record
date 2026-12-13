@@ -33,18 +33,20 @@ export function prepare(text: string, roster: Student[]): { text: string; unappl
 
   // "Rahul, roll number 1, got 18": the name is enough
   t = t.replace(new RegExp(`(${name})[\\s,]+roll\\s+(?:number\\s+|no\\s+)?\\d{1,3}\\b,?`, "gi"), "$1");
+  const oneClass = new Set(roster.map((r) => `${r.className}-${r.section}`)).size === 1;
   // "roll number 6 got 12" is the child with that roll number, never whoever was named before
   t = t.split(/(?<=[.!?;])\s+|,\s*(?=roll\b)|\s+and\s+(?=roll\b)/i).map((s) => s.replace(/\broll\s+(?:number\s+|no\s+)?(\d{1,3})\b/gi, (said, n: string) => {
     const hit = roster.filter((r) => r.rollNo === Number(n));
     if (hit.length === 1) return hit[0].name;
-    unapplied.push(s.replace(/[.!?;]+$/, ""));
-    return "\u0000";
+    // several classes: keep the number until the class is known. One class: nobody has it, so set it aside.
+    if (oneClass) { unapplied.push(s.replace(/[.!?;]+$/, "")); return "\u0000"; }
+    return `Roll number ${n}`;
   })).filter((s) => !s.includes("\u0000")).map((s) => (/[.!?;]$/.test(s) ? s : `${s}.`)).join(" ");
 
   // "Sharma got 18", when only one child has that surname
   for (const surname of surnames) {
     const owners = roster.filter((r) => r.name.split(" ").slice(1).join(" ") === surname);
-    if (owners.length === 1) t = t.replace(new RegExp(`(?<!\\b(?:${firsts.join("|")})\\s+)\\b${surname}\\b(?=\\s+(?:got|scored|is absent|was absent))`, "gi"), owners[0].name);
+    if (owners.length === 1) t = t.replace(new RegExp(`(?<!\\b(?:${firsts.join("|")})\\s+)\\b${surname}\\b(?=\\s+(?:got|scored|is absent|was absent|(?:ko|ne|ke)\\s+(?=\\d)))`, "gi"), owners[0].name);
   }
 
   // "Rahul got 18. Actually not Rahul, Rohan got 18": take the mark back from the first child

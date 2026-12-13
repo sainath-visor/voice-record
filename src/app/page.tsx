@@ -261,9 +261,8 @@ export default function Home() {
   return (
     <div className="space-y-4">
       {picker}
-      {/* the app bar: the logo stays put while the lists scroll */}
-      <header className="sticky top-0 z-10 -mx-4 -mt-5 flex justify-center border-b border-black/5 bg-cream/75 px-4 py-3 backdrop-blur-xl">
-        <div className="flex items-center gap-2" role="img" aria-label="Voca"><Mark className="h-10 w-10 drop-shadow-[0_6px_10px_rgba(13,13,11,0.2)]" /><span className="text-[30px] leading-none font-semibold tracking-[-0.055em]" aria-hidden>voca</span></div>
+      <header className="flex items-center justify-center gap-2" role="img" aria-label="Voca">
+        <Mark plain className="h-9 w-9" /><span className="-mt-1 text-[34px] leading-none font-semibold tracking-[-0.055em]" aria-hidden>voca</span>
       </header>
       <section aria-label="Talk" className="flex min-h-[54dvh] flex-col items-center justify-center pt-1 text-center">
         <p className="text-base font-medium text-black/50">{greeting(new Date().getHours())}</p>

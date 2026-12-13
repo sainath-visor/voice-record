@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Icon } from "@/components/Icon";
 import { Item, Line } from "@/components/Item";
+import { ShareWithParent } from "@/components/ShareWithParent";
 import { Segments } from "@/components/Segments";
 import { Tiles } from "@/components/Tiles";
 import { TrendPanel } from "@/components/TrendPanel";
@@ -48,6 +49,7 @@ export default function StudentProfile() {
         { id: "latest", value: latest ? `${latest.percent}%` : "–", label: "Last mark", tint: "!bg-peach/70" },
         { id: "tests", value: points.length, label: "Tests", tint: "!bg-lilac/40" },
       ]} />
+      <ShareWithParent student={student} />
       {detail && (
         <section className="item px-4 py-2 text-sm">
           {detail === "average" && subjects.map((g) => <Line key={g.subject} left={g.subject} right={g.average === null ? "–" : `${g.average}%`} />)}
