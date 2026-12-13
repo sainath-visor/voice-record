@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addClass, addSubject, sortClasses } from "@/lib/classes";
+import { addClass, addSubject, sortClasses, toggleChoice } from "@/lib/classes";
 import { displayName, upgradeSettings } from "@/lib/teacher";
 import { parseTranscript, rosterFor } from "@/lib/nlu";
 import { parseContext } from "@/lib/nlu/context";
@@ -48,4 +48,9 @@ describe("speech understands what the teacher added", () => {
     const draft = { kind: "class", context: { className: "10", section: "A" } } as Parameters<typeof draftRoster>[0];
     expect(draftRoster(draft, data)).toEqual([]);
   });
+});
+
+describe("unticking a choice", () => {
+  it("keeps one the teacher added", () => expect(toggleChoice(["10-A", "8-A"], [], "10-A", ["8-A"])).toEqual({ mine: ["8-A"], own: ["10-A"] }));
+  it("does not copy built-in ones", () => expect(toggleChoice(["8-A"], [], "8-A", ["8-A"])).toEqual({ mine: [], own: [] }));
 });

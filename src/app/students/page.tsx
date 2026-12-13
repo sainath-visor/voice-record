@@ -1,4 +1,5 @@
 "use client";
+import { RollName } from "@/components/RollName";
 import { AskVoca } from "@/components/AskVoca";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
@@ -63,8 +64,8 @@ export default function StudentsPage() {
           <input className="field" placeholder="Search all classes by name" aria-label="Search students" value={query} onChange={(e) => setQuery(e.target.value)} />
           {found.map((s) => {
             const avg = average(history(data, s.id).flatMap((p) => p.percent ?? []));
-            return <Item key={s.id} href={`/students/${s.id}`} lead={<Avatar name={s.name} size="h-10 w-10 text-xs" />} title={s.name}
-              sub={`${cls === "all" || searching ? `${s.className} ${s.section} · ` : ""}Roll ${s.rollNo}${help.some((h) => h.student.id === s.id) ? " · Needs help" : ""}`} right={<b>{avg === null ? "New" : `${avg}%`}</b>} />;
+            return <Item key={s.id} href={`/students/${s.id}`} lead={<Avatar name={s.name} size="h-10 w-10 text-xs" />} title={<RollName student={s} />}
+              sub={[cls === "all" || searching ? `${s.className} ${s.section}` : "", help.some((h) => h.student.id === s.id) ? "Needs help" : ""].filter(Boolean).join(" · ")} right={<b>{avg === null ? "New" : `${avg}%`}</b>} />;
           })}
           {!found.length && <p className="item p-4 text-sm">{students.length ? "No student with that name." : "No students yet. Add them in Settings."}</p>}
         </section>
@@ -75,7 +76,7 @@ export default function StudentsPage() {
           <h2 className="h2">Students who need help</h2>
           <p className="text-xs text-black/55">Their latest mark is below 50%, or fell by 15 points or more.</p>
           {help.map(({ student, reasons }) => (
-            <Item key={student.id} lead={<Avatar name={student.name} size="h-10 w-10 text-xs" />} title={student.name} sub={`Class ${student.className} ${student.section} · ${reasons.length} subject${reasons.length > 1 ? "s" : ""}`}>
+            <Item key={student.id} lead={<Avatar name={student.name} size="h-10 w-10 text-xs" />} title={<RollName student={student} />} sub={`Class ${student.className} ${student.section} · ${reasons.length} subject${reasons.length > 1 ? "s" : ""}`}>
               {reasons.map((r) => <Line key={r} left={r} />)}
               <Line href={`/students/${student.id}`} left={<b>Open student page →</b>} />
             </Item>
@@ -96,7 +97,7 @@ export default function StudentsPage() {
           <h2 className="h2 pt-2">What the class finds hard</h2>
           {commonDifficulties(data, students).slice(0, 5).map((d) => (
             <Item key={`${cls}-${d.subject}-${d.topic}`} title={<span className="capitalize">{d.topic}</span>} sub={d.subject} right={`${d.count} students`}>
-              {studentsWithDifficulty(data, students, d.subject, d.topic).map((s) => <Line key={s.id} href={`/students/${s.id}`} left={s.name} right="→" />)}
+              {studentsWithDifficulty(data, students, d.subject, d.topic).map((s) => <Line key={s.id} href={`/students/${s.id}`} left={<RollName student={s} />} right="→" />)}
             </Item>
           ))}
           {!points.length && <p className="item p-4 text-sm">No marks saved for this class yet.</p>}

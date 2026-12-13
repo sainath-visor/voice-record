@@ -73,6 +73,8 @@ export interface Draft {
 export interface Session { id: string; date: string; kind: Draft["kind"]; title: string; transcript: string; general: string[]; studentIds: string[] }
 
 export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; language: string; demo: boolean;
+  /** classes and subjects the teacher added, so they stay listed when unticked */
+  ownClasses?: string[]; ownSubjects?: string[];
   /** demo mode was picked in Settings */
   demoChosen?: boolean;
  

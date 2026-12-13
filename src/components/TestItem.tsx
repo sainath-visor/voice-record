@@ -1,4 +1,5 @@
 "use client";
+import { RollName } from "@/components/RollName";
 import { average } from "@/lib/insights";
 import { useStore } from "@/lib/store";
 import type { Assessment } from "@/lib/types";
@@ -16,7 +17,7 @@ export function TestItem({ test }: { test: Assessment }) {
       <p className="mb-1 text-xs text-black/55">{test.maxMarks ? `Marks out of ${test.maxMarks}.` : "Total marks not given."} Tap a student to open their page.</p>
       {records.map((r) => {
         const s = data.students.find((x) => x.id === r.studentId);
-        return s && <Line key={r.id} href={`/students/${s.id}`} left={s.name} right={r.absent ? "Absent" : r.marks ?? "–"} />;
+        return s && <Line key={r.id} href={`/students/${s.id}`} left={<RollName student={s} />} right={r.absent ? "Absent" : r.marks ?? "–"} />;
       })}
       <TestEditor test={test} />
     </Item>

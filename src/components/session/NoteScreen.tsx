@@ -197,7 +197,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
                 edit((d) => ({ ...d, rows: s ? [toRow({ spokenName: s.name.split(" ")[0], marks: null, maxMarks: null, absent: false, strengths: [], improvements: [], observations: [], notes: [] }, [], { status: "confident", studentId: s.id, candidates: [s.id] })] : [] }));
               }}>
                 <option value="">Student: found from the conversation</option>
-                {draftRoster(draft, data).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.className}{s.section}</option>)}
+                {draftRoster(draft, data).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.className}{s.section} · Roll {s.rollNo}</option>)}
               </select>
             )}
             <div className="flex items-center gap-3">

@@ -1,4 +1,5 @@
 "use client";
+import { RollName } from "@/components/RollName";
 import Link from "next/link";
 import type { Activity } from "@/lib/activity";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
@@ -55,7 +56,7 @@ export function RecordView({ entry, onClose }: { entry: Activity; onClose: () =>
                 <li key={r.id}>
                   <Link href={`/students/${s.id}`} className="flex items-start gap-3 px-3.5 py-3">
                     <Avatar name={s.name} size="h-9 w-9 text-xs" />
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{s.name}</span>{points.length > 0 && <span className="block text-xs text-black/55">{points.join(" · ")}</span>}</span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-semibold"><RollName student={s} /></span>{points.length > 0 && <span className="block text-xs text-black/55">{points.join(" · ")}</span>}</span>
                     <b className="shrink-0 text-sm">{r.absent ? "Absent" : r.marks ?? "–"}</b>
                   </Link>
                 </li>

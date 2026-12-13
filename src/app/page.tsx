@@ -1,4 +1,5 @@
 "use client";
+import { RollName } from "@/components/RollName";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Mark } from "@/components/Brand";
@@ -243,7 +244,7 @@ export default function Home() {
       <h1 className="h1">Saved</h1>
       <p className="text-sm text-black/65">{saved.message} The transcript is saved with it.</p>
       <ul className="space-y-2 text-left">
-        {saved.ids.map((id) => { const s = data.students.find((x) => x.id === id)!; return <li key={id}><Item href={`/students/${id}`} lead={<Avatar name={s.name} size="h-9 w-9 text-xs" />} title={s.name} /></li>; })}
+        {saved.ids.map((id) => { const s = data.students.find((x) => x.id === id)!; return <li key={id}><Item href={`/students/${id}`} lead={<Avatar name={s.name} size="h-9 w-9 text-xs" />} title={<RollName student={s} />} /></li>; })}
       </ul>
       {saved.waiting && (
         <button type="button" onClick={() => reopen(saved.waiting!.id)} className="item w-full !border-amber-400 px-4 py-3 text-left">
