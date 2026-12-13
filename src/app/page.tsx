@@ -23,6 +23,8 @@ import { useStore } from "@/lib/store";
 import { displayName } from "@/lib/teacher";
 import type { Draft, Speaker } from "@/lib/types";
 
+const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
+
 /** Home starts a note. Everything after that happens on one note screen. */
 export default function Home() {
   const { data, update } = useStore();
@@ -258,13 +260,15 @@ export default function Home() {
   return (
     <div className="space-y-4">
       {picker}
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2" role="img" aria-label="Voca"><Mark className="h-9 w-9" /><span className="text-2xl font-semibold tracking-[-0.055em]" aria-hidden>voca</span></div>
-        <p className="truncate text-sm text-black/55">Namaste, {displayName(data.settings)}</p>
+      {/* the app bar: the logo stays put while the lists scroll */}
+      <header className="sticky top-0 z-10 -mx-4 -mt-5 flex justify-center border-b border-black/5 bg-cream/75 px-4 py-3 backdrop-blur-xl">
+        <div className="flex items-center gap-2" role="img" aria-label="Voca"><Mark className="h-10 w-10 drop-shadow-[0_6px_10px_rgba(13,13,11,0.2)]" /><span className="text-[30px] leading-none font-semibold tracking-[-0.055em]" aria-hidden>voca</span></div>
       </header>
-      <section aria-label="Talk" className="flex h-[50dvh] min-h-72 flex-col items-center justify-center gap-3">
+      <section aria-label="Talk" className="flex min-h-[54dvh] flex-col items-center justify-center pt-1 text-center">
+        <p className="text-base font-medium text-black/50">{greeting(new Date().getHours())}</p>
+        <h1 className="mt-0.5 px-2 text-[30px] leading-tight font-light tracking-tight">Namaste, <span className="font-semibold">{displayName(data.settings)}</span></h1>
         <Orb size="hero" live={false} busy={ai === null} onClick={talk} />
-        <h1 className="h1">Tap and talk</h1>
+        <p className="text-base font-semibold">Tap and talk</p>
       </section>
       <Feed drafts={drafts} onOpenDraft={reopen} />
     </div>

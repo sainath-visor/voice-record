@@ -29,7 +29,7 @@ export default function SettingsPage() {
   const [preview, setPreview] = useState<string[] | null>(null);
   const [status, setStatus] = useState("");
   const { server, ai } = useServerAI();
-  const gemini = s.voice !== "builtin";
+  const gemini = s.voice === "gemini";
   const engine = server?.sttProvider === "deepgram" ? "Deepgram" : server?.sttProvider === "whisper" ? "Whisper" : "Gemini";
   const current = target || s.classes[0] || "8-A";
   const [className, section] = current.split("-");
@@ -78,11 +78,13 @@ export default function SettingsPage() {
         <Item title="Language you speak" sub={LANGUAGES.find((l) => l.code === s.language)?.label}>
           <select className="field" aria-label="Language you speak" value={s.language} onChange={(e) => set({ language: e.target.value })}>{LANGUAGES.map((l) => <option key={l.code} value={l.code} disabled={!l.ready}>{l.label}</option>)}</select>
         </Item>
-        <Item title="Voice input" sub={!gemini ? "Built-in voice-to-text" : server && !server.ai ? "No API key on the server, so built-in is used" : `${engine} API`} right={<b>{ai ? "API" : "Built-in"}</b>}>
+        <Item title="Voice input" sub={!gemini ? "Built-in voice-to-text" : server && !server.ai ? "Switched off on the server, so built-in is used" : `${engine} API`} right={<b>{ai ? "API" : "Built-in"}</b>}>
           <div className="flex gap-2" role="group" aria-label="Voice input">
             {([["gemini", `${engine} API`], ["builtin", "Built-in"]] as const).map(([value, label]) => <button key={value} className={`chip flex-1 ${gemini === (value === "gemini") ? "chip-on" : ""}`} aria-pressed={gemini === (value === "gemini")} onClick={() => { speech.stop(); set({ voice: value }); }}>{label}</button>)}
           </div>
-          <p className="mt-2 text-sm">{gemini
+          <p className="mt-2 text-sm">{gemini && server && !server.ai
+            ? "The API is switched off on the server, so nothing is sent to it."
+            : gemini
             ? `Your recording, the words and the class names are sent to ${engine} to be written down and sorted.`
             : "Your browser writes down the words. Voca sends nothing to an AI service. Some browsers, such as Chrome, use their own online service for this."}</p>
           {s.demo && <p className="note-warn mt-2">Demo mode is on, so sample words play instead of the mic. Turn it off below to use your voice.</p>}

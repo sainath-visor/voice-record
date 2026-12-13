@@ -9,7 +9,7 @@ export interface ServerStatus { ai: boolean; extract: boolean; sttProvider: stri
  * With the built-in voice chosen, no audio or words are sent to the server.
  */
 export function useServerAI() {
-  const chosen = useStore().data.settings.voice !== "builtin";
+  const chosen = useStore().data.settings.voice === "gemini";
   const [server, setServer] = useState<ServerStatus | null>(null);
   useEffect(() => { fetch("/api/status").then((r) => r.json()).then(setServer).catch(() => {}); }, []);
   return { server, ai: chosen && Boolean(server?.ai), extract: chosen && Boolean(server?.extract) };

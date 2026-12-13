@@ -66,7 +66,7 @@ On the summary mic, say **save** or **undo**. Under a class summary, **How Voca 
 
 ## Optional AI key
 
-Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY`, and restart. Never commit that file. In **Settings → Voice input**, choose the API or the built-in voice-to-text. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
+Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. In **Settings → Voice input**, choose the API. The built-in voice-to-text is the default. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 

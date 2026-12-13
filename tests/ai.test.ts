@@ -16,7 +16,7 @@ describe("AI routes", () => {
     expect(spy).not.toHaveBeenCalled();
   });
   it("keep only well-formed fields from the model", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     const spy = reply(JSON.stringify({ context: { className: "8", section: "", maxMarks: 25 }, students: [{ spokenName: "Rahul", marks: "18", strengths: ["algebra", 4] }, { marks: 3 }] }));
     vi.stubGlobal("fetch", spy);
     const out = await (await call({ transcript: "Rahul 18", activity: "assessment", names: ["Rahul Sharma"] })).json();
@@ -26,13 +26,13 @@ describe("AI routes", () => {
     expect(spy.mock.calls[0][0]).not.toContain("test-key");
   });
   it("report failure so the client can fall back to the built-in parser", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     vi.stubGlobal("fetch", reply("", 429));
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await call({ transcript: "Rahul 18" })).status).toBe(502);
   });
   it("transcribe uploaded audio", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     vi.stubGlobal("fetch", reply("Rahul got 18"));
     const body = new FormData();
     body.append("audio", new Blob(["abc"], { type: "audio/webm;codecs=opus" }));
@@ -49,7 +49,19 @@ describe("request checks", () => {
     expect((await post({ origin: "https://evil.example", host: "x" })).status).toBe(403);
   });
   it("refuse a body that is too large", async () => {
-    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     expect((await post({}, "a".repeat(200_001))).status).toBe(413);
+  });
+});
+
+describe("Gemini lock", () => {
+  it("makes no call with a key unless switched on", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "");
+    const spy = vi.fn();
+    vi.stubGlobal("fetch", spy);
+    const { askGemini, hasKey } = await import("@/lib/gemini");
+    expect(hasKey()).toBe(false);
+    await expect(askGemini([{ text: "hi" }])).rejects.toThrow("switched off");
+    expect(spy).not.toHaveBeenCalled();
   });
 });

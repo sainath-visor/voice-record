@@ -1,9 +1,11 @@
 // Server only. The key is read from the environment and never sent to the browser.
 const MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
 
-export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
+/** Off unless GEMINI_LIVE is exactly "true", so a key on its own never makes a call. */
+export const hasKey = () => process.env.GEMINI_LIVE === "true" && Boolean(process.env.GEMINI_API_KEY);
 
 export async function askGemini(parts: unknown[], schema?: unknown): Promise<string> {
+  if (!hasKey()) throw new Error("Gemini is switched off");
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },

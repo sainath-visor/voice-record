@@ -76,7 +76,7 @@ export interface Settings { teacher: string; gender: "female" | "male" | ""; cla
   /** demo mode was picked in Settings */
   demoChosen?: boolean;
  
-  /** which engine writes down speech. Unset means Gemini when the server has a key. */
+  /** which engine writes down speech. Unset means built-in. */
   voice?: "builtin" | "gemini" }
 
 export interface Data {

@@ -3,7 +3,7 @@ import { Icon } from "../Icon";
 /** The one control that matters: a big round mic. */
 export function Orb({ live, busy, onClick, size = "large" }: { live: boolean; busy?: boolean; onClick: () => void; size?: "hero" | "large" | "small" }) {
   const big = size !== "small";
-  const box = size === "hero" ? "h-[min(40dvh,78vw)] w-[min(40dvh,78vw)]" : big ? "h-60 w-60" : "h-28 w-28";
+  const box = size === "hero" ? "h-[min(36dvh,74vw)] w-[min(36dvh,74vw)]" : big ? "h-60 w-60" : "h-28 w-28";
   const face = size === "hero" ? "h-[74%] w-[74%]" : big ? "h-44 w-44" : "h-20 w-20";
   return (
     <div className={`relative mx-auto grid place-items-center ${box}`}>
