@@ -1,3 +1,4 @@
+import { couldBeName } from "./segment";
 // Rewrites the ways teachers really talk into the "Name got N" shape the parser reads.
 import type { Student } from "../types";
 
@@ -60,9 +61,17 @@ export function prepare(text: string, roster: Student[]): { text: string; unappl
   })).filter((s) => !s.includes("\u0000")).map((s) => (/[.!?;]$/.test(s) ? s : `${s}.`)).join(" ");
 
   // "Sharma got 18", when only one child has that surname
+  // "Arya and she got 18", "marks of Arya are 18"
+  t = t.replace(/\b([A-Z][a-z]+)\s+and\s+(?:he|she)\s+(?=(?:has\s+)?(?:got|scored)\b)/g, (said, n: string) => (couldBeName(n) ? `${n} ` : said));
+  t = t.replace(/\b[Mm]arks\s+of\s+([A-Z][a-z]+)\s+(?:are|is|was|were)\s+(?=\d)/g, "$1 got ");
+
   for (const surname of surnames) {
     const owners = roster.filter((r) => r.name.split(" ").slice(1).join(" ") === surname);
-    if (owners.length === 1) t = t.replace(new RegExp(`(?<!\\b(?:${firsts.join("|")})\\s+)\\b${surname}\\b(?=\\s+(?:got|scored|is absent|was absent|(?:ko|ne|ke)\\s+(?=\\d)))`, "gi"), owners[0].name);
+    if (owners.length === 1) t = t.replace(new RegExp(`(?<!\\b(?:${firsts.join("|")})\\s+)\\b${surname}\\b(?=\\s+(?:got|scored|is absent|was absent|(?:ko|ne|ke)\\s+(?=\\d)))`, "gi"), (said: string, at: number, all: string) => {
+      // "Arya Sharma" is somebody else, not the one Sharma on the list
+      const before = all.slice(0, at).match(/([A-Za-z]+)\s+$/)?.[1];
+      return before && couldBeName(before) ? said : owners[0].name;
+    });
   }
 
   // "Actually not Rahul, Rohan", "that was Riya not Priya", "sorry, I meant Rohan": move the mark

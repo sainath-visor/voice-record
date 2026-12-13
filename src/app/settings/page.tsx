@@ -1,5 +1,6 @@
 "use client";
-import { Backup } from "@/components/Backup";
+import { Download } from "@/components/Download";
+import { LEARN_AFTER, STANDARD_TOTALS, usualFor } from "@/lib/defaults";
 import { RosterList } from "@/components/RosterList";
 import { useRef, useState } from "react";
 import { Orb } from "@/components/flow/Orb";
@@ -219,7 +220,11 @@ export default function SettingsPage() {
             <button className="btn w-full border border-red-300 bg-white/60 text-red-800" onClick={() => { if (confirm(`Delete all ${data.drafts.length} drafts? Saved records stay.`)) update((d) => ({ ...d, drafts: [] })); }}>Clear all drafts</button>
           </Item>
         )}
-        <Item title="Backup and export" sub="Keep a copy of your records"><Backup /></Item>
+        <Item title="Usual total marks" sub="Used when you do not say one">
+          <ul className="space-y-1">{Object.keys(STANDARD_TOTALS).map((type) => { const u = usualFor(data.choices, type); return <li key={type} className="flex justify-between"><span>{type}{u.learnt && <span className="ml-2 text-xs text-black/55">Learnt from your tests</span>}</span><b>{u.value}</b></li>; })}</ul>
+          <p className="mt-2 text-xs text-black/55">Save {LEARN_AFTER} tests of one kind with the same total and it becomes the usual. Learnt on this device only.</p>
+        </Item>
+        <Item title="Download" sub="All marks and feedback, for Excel"><Download /></Item>
         <Item title="Reset demo data" sub="Everything is saved only on this device">
           <p className="mb-2">This removes your changes and brings back the demo school.</p>
           <button className="btn w-full border border-red-300 bg-white/60 text-red-800" onClick={() => { if (confirm("Delete all changes on this device and restore the demo school?")) { speech.stop(); reset(); } }}>Reset now</button>

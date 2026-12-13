@@ -37,7 +37,8 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: 
   const { data } = useStore();
   // voice comes first; tapping and typing are opened only when asked for
   const [typing, setTyping] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  // choices are on show from the start: one tap is enough
+  const [choosing, setChoosing] = useState(true);
   const [typed, setTyped] = useState("");
   const [missed, setMissed] = useState("");
   const open = useMemo(() => openItems(draft, data), [draft, data]);
@@ -89,7 +90,7 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: 
                   <span>{q.question}{q.kind === "step" && <span className="font-normal text-black/45"> (optional)</span>}</span>
                 </p>
                 {choosing && !heard && !talk.live && chips.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">{chips.map((o) => <button type="button" key={o.value} className="chip !min-h-8 !px-3 !text-xs" onClick={() => tap(q, o.value)}>{o.label}</button>)}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">{chips.map((o, i) => <button type="button" key={o.value} className={`chip !min-h-8 !px-3 !text-xs ${q.kind === "slot" && i === 0 ? "chip-on" : ""}`} onClick={() => tap(q, o.value)}>{o.label}</button>)}</div>
                 )}
               </li>
             );

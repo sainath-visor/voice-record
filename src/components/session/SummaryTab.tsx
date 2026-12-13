@@ -9,6 +9,8 @@ import { turnsBehind } from "@/lib/nlu/source";
 import { ROLL_NAME } from "@/lib/nlu/match";
 import { normalise, rosterFor, toRow } from "@/lib/nlu";
 import { useStore } from "@/lib/store";
+import { testType, totalToConfirm, usualFor, STANDARD_TOTALS, withUsualTotal } from "@/lib/defaults";
+import { rankClasses, rankSubjects, suggestTitles } from "@/lib/suggest";
 import type { Draft, MeetingFields, Row } from "@/lib/types";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
@@ -86,8 +88,8 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
   const [added, setAdded] = useState<{ id: string; rowKey: string; before: Row["match"] }[]>([]);
 
   /** one tap adds a name that is not on the list; Undo and Fix spelling sit beside it */
-  function addNew(r: Row) {
-    const made = addStudent(data, r.spokenName.replace(/[.]+$/, ""), c.className!, c.section!);
+  function addNew(r: Row, className = c.className!, section = c.section!) {
+    const made = addStudent(data, r.spokenName.replace(/[.]+$/, ""), className, section);
     update(() => made.data);
     setRow(r.key, { match: { status: "confident", studentId: made.id, candidates: [made.id] } });
     setAdded((a) => [...a, { id: made.id, rowKey: r.key, before: r.match }]);
@@ -105,28 +107,37 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
   });
 
   function changeFact(slot: "class" | "subject" | "title" | "maxMarks", label: string, current: string) {
-    if (items.some((q) => q.slot === slot)) return onGap();
-    const classes = [...new Set([...data.settings.classes, ...data.students.map((s) => `${s.className}-${s.section}`)])];
+    const classes = rankClasses(data, c, draft.rows.map((r) => r.spokenName));
+    const type = testType(c.title);
+    const values = slot === "class" ? classes : slot === "subject" ? rankSubjects(data) : slot === "title" ? suggestTitles(data, c)
+      : [...new Set([type ? usualFor(data.choices, type).value : 25, ...Object.values(STANDARD_TOTALS), 50])].map(String);
     ask({
       title: label, value: slot === "title" || slot === "maxMarks" ? current : "", numeric: slot === "maxMarks",
       sample: demo ? { class: "Class 8 B", subject: "Science", title: "Unit test 4", maxMarks: "30" }[slot] : undefined,
-      options: slot === "class" ? classes.map((k) => ({ label: k.replace("-", " "), value: k })) : slot === "subject" ? data.settings.subjects.map((s) => ({ label: s, value: s })) : undefined,
+      options: values.map((v) => ({ label: slot === "class" ? v.replace("-", " ") : v, value: v })), suggested: values[0],
       onSubmit: (v) => {
         const heard = parseContext(normalise(slot === "class" && /^\d/.test(v) ? `class ${v.replace("-", " section ")}` : v), data.settings.subjects);
         if (slot === "class") {
           const { className, section } = heard;
           if (!className || !section || !classes.includes(`${className}-${section}`)) return false;
           const next = rosterFor(data.students, { className, section });
-          edit((d) => ({ ...d, context: { ...d.context, className, section, classFromNames: false }, rows: d.rows.map((r) => ({ ...toRow(r, next), key: r.key })) }));
+          edit((d) => ({ ...d, context: withUsualTotal({ ...d.context, className, section, classFromNames: false }, data.choices), rows: d.rows.map((r) => ({ ...toRow(r, next), key: r.key })) }));
         } else if (slot === "maxMarks") {
           const total = Number(normalise(v).match(/\d+/)?.[0]);
           if (!(total > 0)) return false;
-          edit((d) => ({ ...d, context: { ...d.context, maxMarks: total } }));
-        } else edit((d) => ({ ...d, context: { ...d.context, [slot]: slot === "subject" ? heard.subject ?? v : heard.title ?? v.replace(/[.]+$/, "") } }));
+          edit((d) => ({ ...d, context: { ...d.context, maxMarks: total, maxFrom: "said", maxChecked: true } }));
+        } else edit((d) => ({ ...d, context: withUsualTotal({ ...d.context, [slot]: slot === "subject" ? heard.subject ?? v : heard.title ?? v.replace(/[.]+$/, "") }, data.choices) }));
         return true;
       },
     });
   }
+
+  const type = testType(c.title);
+  const differs = totalToConfirm(c, data.choices);
+  const setTotal = (total: number) => edit((d) => ({ ...d, context: { ...d.context, maxMarks: total, maxFrom: "said", maxChecked: true }, rows: d.rows.map((r) => ({ ...r, maxMarks: null })) }));
+  /** a name Voca heard that no student in view has */
+  const isNew = (r: Row) => r.match.status !== "confident" && Boolean(r.spokenName) && !ROLL_NAME.test(r.spokenName)
+    && !roster.some((x) => [x.name, x.name.split(" ")[0]].some((n) => n.toLowerCase() === r.spokenName.toLowerCase()));
 
   const facts = [
     ["class", "Class", c.className ? `${c.className} ${c.section ?? ""}`.trim() : ""], ["subject", "Subject", c.subject ?? ""],
@@ -154,6 +165,8 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
     </button>
   );
 
+  const whoInMeeting = draft.kind === "meeting" ? items.find((q) => q.kind === "who") : undefined;
+
   return (
     <div className="space-y-3">
       {/[\u0980-\u0DFF\u0600-\u06FF]/.test(sourceText(draft)) && (
@@ -166,6 +179,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
               <button type="button" key={slot} onClick={() => changeFact(slot, label, value)} className={`min-h-14 px-3 py-2 text-left ${value ? "item" : gap}`}>
                 <span className="flex items-center justify-between text-[11px] text-black/50">{label}{value && <Icon name="edit" className="h-3 w-3" />}</span>
                 <span className="block text-sm font-semibold">{value || "Missing"}</span>
+                {slot === "maxMarks" && c.maxFrom === "usual" && type && <span className="block text-[10px] text-black/50">Usual for a {type}</span>}
                 {slot === "class" && value && c.classFromNames && <span className="block text-[10px] text-black/50">From the student names</span>}
               </button>
             ))}
@@ -173,6 +187,15 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
               <input type="date" className="w-full bg-transparent text-sm font-semibold" max={new Date().toLocaleDateString("en-CA")} value={c.date ?? new Date().toLocaleDateString("en-CA")}
                 onChange={(e) => edit((d) => ({ ...d, context: { ...d.context, date: e.target.value || undefined } }))} /></label>
           </div>
+          {differs && (
+            <div className="note-warn space-y-1.5 text-sm" role="group" aria-label="Check total marks">
+              <p>You said out of <b>{differs.said}</b>. A {differs.type} is usually out of <b>{differs.usual}</b>.</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className="chip chip-on !min-h-9 !text-xs" onClick={() => setTotal(differs.said)}>Keep {differs.said}</button>
+                <button type="button" className="chip !min-h-9 !text-xs" onClick={() => setTotal(differs.usual)}>Use {differs.usual}</button>
+              </div>
+            </div>
+          )}
           {draft.rows.map((r) => {
             const s = student(r);
             const mine = items.filter((q) => q.rowKey === r.key);
@@ -215,8 +238,8 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     <button type="button" className="min-h-8 font-semibold underline" onClick={() => fixSpelling(s.id, s.name)}>Fix spelling</button>
                   </p>
                 )}
-                {r.match.status === "unknown" && r.spokenName && !ROLL_NAME.test(r.spokenName) && c.className && c.section && (
-                  <button type="button" className="chip !min-h-9 !text-xs" onClick={() => addNew(r)}>+ Add {r.spokenName} as a new student</button>
+                {isNew(r) && c.className && c.section && (
+                  <button type="button" className="chip !min-h-9 !text-xs" onClick={() => addNew(r)}>+ Add {r.spokenName} as a new student in {c.className} {c.section}</button>
                 )}
                 {r.conflict && (
                   <div className="note-warn flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Pick the mark for ${label}`}>
@@ -264,6 +287,16 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
       ) : (
         <>
           {studentCard}
+          {person && whoInMeeting && (
+            <div className="note-warn space-y-1.5 text-sm" role="group" aria-label="Choose the student">
+              <p>{person.spokenName ? <>I heard <b>“{person.spokenName}”</b>, but could not match the name to your lists.</> : "No name was heard."}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {whoInMeeting.options.map((o) => <button type="button" key={o.value} className="chip !min-h-9 !text-xs" onClick={() => edit((d) => answerItem(d, data, whoInMeeting, o.value) ?? d)}>{o.label}</button>)}
+                <button type="button" className="chip !min-h-9 !text-xs" onClick={() => pickAnyone(person)}>Choose from the list</button>
+                {isNew(person) && rankClasses(data).slice(0, 3).map((k) => <button type="button" key={k} className="chip !min-h-9 !text-xs" onClick={() => addNew(person, ...(k.split("-") as [string, string]))}>+ Add {person.spokenName} to {k.replace("-", " ")}</button>)}
+              </div>
+            </div>
+          )}
           {Object.values(draft.meeting).some((v) => v.length) ? (
             <section className="item px-4 py-1"><MeetingSummary meeting={draft.meeting} onEdit={editSection} /></section>
           ) : <p className="item p-3 text-sm text-black/55">Nothing to summarise yet. Continue the transcript, or add a line below.</p>}

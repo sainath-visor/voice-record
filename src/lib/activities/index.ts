@@ -4,6 +4,8 @@ import type { ActivityId, Data, Draft, Row } from "../types";
 import { rowIssues } from "../nlu/review";
 import { ROLL_NAME } from "../nlu/match";
 import { formatTurns } from "../nlu/conversation";
+import { testType, usualFor } from "../defaults";
+import { rankClasses } from "../suggest";
 
 export interface Activity {
   id: ActivityId;
@@ -91,14 +93,22 @@ const assessment: Activity = {
     const student = (r: Row) => data.students.find((s) => s.id === r.match.studentId)!;
     const merge = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])];
     let assessments = data.assessments, records = data.records;
+    const choices = [...(data.choices ?? [])];
+    const type = testType(title);
     // records belong to the class each student is in
     for (const key of new Set(ready.map((r) => `${student(r).className}-${student(r).section}`))) {
       const [className, section] = key.split("-");
       const rows = ready.filter((r) => `${student(r).className}-${student(r).section}` === key);
       const same = assessments.find((a) => a.className === className && a.section === section && a.subject === subject && a.title.toLowerCase() === title.toLowerCase());
       // a total of 0 means "not given"
-      const maxMarks = c.maxMarks ?? same?.maxMarks ?? rows.find((r) => r.maxMarks)?.maxMarks ?? 0;
+      const maxMarks = (c.maxFrom === "usual" ? same?.maxMarks || c.maxMarks : c.maxMarks) ?? same?.maxMarks ?? rows.find((r) => r.maxMarks)?.maxMarks ?? 0;
       const target = { ...(same ?? { id: uid("A"), className, section, subject, title, date }), maxMarks };
+      // only a new test teaches anything, so saving the rest of a draft does not count twice
+      if (!same) {
+        choices.push({ slot: "class", value: key, subject, date: today, suggested: rankClasses(data, { subject })[0] });
+        choices.push({ slot: "subject", value: subject, date: today });
+        if (type && maxMarks) choices.push({ slot: "maxMarks", value: String(maxMarks), testType: type, subject, date: today, suggested: String(usualFor(data.choices, type).value) });
+      }
       assessments = same ? assessments.map((a) => (a.id === same.id ? target : a)) : [...assessments, target];
       const ids = rows.map((r) => r.match.studentId!);
       // adding to a saved test never erases earlier marks or feedback
@@ -117,7 +127,7 @@ const assessment: Activity = {
     return {
       studentIds: ids, remaining,
       message: `Saved ${ids.length} student record${ids.length > 1 ? "s" : ""} for ${subject}, ${title}.`,
-      data: { ...data, students: learnNames(data, ready), assessments, records, sessions: keepSource(data, draft, today, `${subject} · ${title}`, ids) },
+      data: { ...data, choices, students: learnNames(data, ready), assessments, records, sessions: keepSource(data, draft, today, `${subject} · ${title}`, ids) },
     };
   },
 };

@@ -10,7 +10,9 @@ import { fillFullMarks, normalise, parseTranscript, rosterFor, toRow } from "./i
 import { matchName, ROLL_NAME, similarity } from "./match";
 import { emptyMeeting } from "./ptm";
 import { applyCorrection, correctRow, maxFor } from "./review";
-import { findSegments } from "./segment";
+import { findSegments, introducedName } from "./segment";
+import { withUsualTotal } from "../defaults";
+import { rankClasses, rankSubjects, suggestTitles } from "../suggest";
 
 export interface Option { label: string; value: string }
 export interface Question {
@@ -120,7 +122,8 @@ function organiseMeeting(d: Draft, data: Data): Draft {
   let rows = d.rows;
   if (!rows.length) {
     const spoken = roster.map((s) => first(s.name)).find((n) => new RegExp(`\\b${n}\\b`, "i").test(normalise(d.turns.map((t) => t.text).join(" "))));
-    rows = [toRow(blank(spoken ?? ""), roster)];
+    const said = d.turns.map((t) => t.text).join(" ");
+    rows = [toRow(blank(spoken ?? introducedName(said) ?? ""), roster)];
   }
   // after more talking, only the new lines are read, so the teacher's edits survive
   const more = Boolean(d.organised) && sourceText(d).startsWith(d.organised);
@@ -136,14 +139,17 @@ export function organise(d: Draft, data: Data): Draft {
   const subjects = data.settings.subjects;
   // words added after a summary exist are merged in; an edited transcript is read again from the start
   const added = d.organised && text.startsWith(d.organised) ? text.slice(d.organised.length) : null;
-  const said = { ...parseContext(normalise(text), subjects), ...(added !== null ? d.context : {}) };
+  // a total Voca filled in itself gives way to anything the teacher says
+  const kept: Context = { ...d.context };
+  if (kept.maxFrom === "usual") { delete kept.maxMarks; delete kept.maxFrom; }
+  const said = { ...parseContext(normalise(text), subjects), ...(added !== null ? kept : {}) };
   // names are read against every class first, so the class can be worked out from them
   const everyone = draftRoster({ ...d, context: {} }, data);
   const known = fillKnown(withClass(said, parseTranscript(added ?? text, everyone, "assessment", subjects).heard, data), data.settings, data.students);
   const scoped = rosterFor(data.students, known);
   const roster = scoped.length ? scoped : draftRoster({ ...d, context: known }, data);
   const parsed = parseTranscript(added ?? text, roster, "assessment", subjects);
-  const context = fillKnown(withClass({ ...parsed.context, ...(added !== null ? d.context : {}) }, parsed.heard, data), data.settings, data.students);
+  const context = withUsualTotal(fillKnown(withClass({ ...parsed.context, ...(added !== null ? kept : {}) }, parsed.heard, data), data.settings, data.students), data.choices);
   const heard = parsed.heard.map((h) => { const copy = { ...h, observations: [...h.observations], notes: [...h.notes] }; fillFullMarks(copy, context.maxMarks); return copy; });
   // coming back to a student, in the same breath or later, always lands on the same card
   const rows = mergeRows(added !== null ? d.rows : [], heard, roster);
@@ -167,9 +173,9 @@ export function openItems(d: Draft, data: Data): Question[] {
   const roster = draftRoster(d, data);
   if (d.kind === "class") {
     const c = d.context;
-    if (!c.className || !c.section) items.push(slotItem("class", "Class and section", data.settings.classes.map((k) => `Class ${k.replace("-", " section ")}`)));
-    if (!c.subject) items.push(slotItem("subject", "Subject", data.settings.subjects));
-    if (!c.title?.trim()) items.push(slotItem("title", "Test name", ["Unit Test 3", "Class Test 1", "Mid Term", "Assignment 1"]));
+    if (!c.className || !c.section) items.push(slotItem("class", "Class and section", rankClasses(data, c, d.rows.map((r) => r.spokenName)).map((k) => `Class ${k.replace("-", " section ")}`)));
+    if (!c.subject) items.push(slotItem("subject", "Subject", rankSubjects(data)));
+    if (!c.title?.trim()) items.push(slotItem("title", "Test name", suggestTitles(data, c)));
     if (!c.maxMarks && d.rows.some((r) => r.marks !== null && r.maxMarks === null)) items.push(slotItem("maxMarks", "Total marks", ["10", "20", "25", "50", "80", "100"]));
   }
   for (const r of d.rows) if (r.match.status !== "confident") items.push(whoItem(r, d, roster));
@@ -213,7 +219,8 @@ function whoItem(r: Row, d: Draft, roster: Student[]): Question {
   const leave: Option[] = d.kind === "meeting" ? [] : [{ label: "Remove", value: "remove" }];
   const person = (s: Student) => ({ label: `${s.name} · Roll ${s.rollNo}`, value: s.name });
   if (candidates.length === 1 && r.match.status === "check") return { ...base, question: `Is “${r.spokenName}” ${candidates[0].name}?`, options: [person(candidates[0]), ...leave], pickFrom: roster };
-  if (candidates.length > 1 && r.match.status === "check") return { ...base, question: `Which ${r.spokenName}?`, options: [...candidates.map(person), ...leave] };
+  const shared = candidates.every((s) => first(s.name).toLowerCase() === r.spokenName.toLowerCase());
+  if (candidates.length > 1 && r.match.status === "check") return { ...base, question: shared ? `Which ${r.spokenName}?` : `Which student did you mean by “${r.spokenName}”?`, options: [...candidates.map(person), ...leave] };
   return { ...base, question: r.spokenName ? `“${r.spokenName}” is not in this class` : "Which student was this about?", options: [...candidates.map(person), ...leave], pickFrom: roster };
 }
 
@@ -246,7 +253,8 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
   if (q.kind === "slot") {
     const changed = applyAnswer(d.context, q.slot!, answer, data.settings.subjects);
     if (JSON.stringify(changed) === JSON.stringify(d.context)) return null;
-    const context = fillKnown(q.slot === "class" ? { ...changed, classFromNames: false } : changed, data.settings, data.students);
+    const chosen = q.slot === "maxMarks" ? { ...changed, maxFrom: "said" as const } : changed;
+    const context = withUsualTotal(fillKnown(q.slot === "class" ? { ...chosen, classFromNames: false } : chosen, data.settings, data.students), data.choices);
     if (q.slot !== "class") return { ...d, context };
     // now that the class is known, match every card against that class list again
     const roster = rosterFor(data.students, context);
@@ -332,6 +340,9 @@ export function fillByVoice(d: Draft, data: Data, speech: string): { draft: Draf
     if (!used) leftover.push(clause);
   }
   let corrected = "";
+  // "out of 20" said later replaces the usual total Voca had filled in
+  const total = leftover.map((l) => parseContext(normalise(l)).maxMarks ?? Number(normalise(l).match(/^out of (\d{1,3})$/i)?.[1] ?? 0)).find(Boolean);
+  if (total && draft.context.maxFrom === "usual") { draft = { ...draft, context: { ...draft.context, maxMarks: total, maxFrom: "said" } }; filled++; }
   if (leftover.length && draft.kind === "class") {
     const result = applyCorrection(draft.rows, leftover.join(". "), draftRoster(draft, data));
     if (/^(Updated|Added|Removed)/.test(result.message)) { draft = { ...draft, rows: result.rows }; corrected = result.message; }

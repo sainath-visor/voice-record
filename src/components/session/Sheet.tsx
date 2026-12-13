@@ -11,6 +11,8 @@ export interface Ask {
   title: string;
   value?: string;
   options?: Option[];
+  /** the likeliest of the options, shown filled in */
+  suggested?: string;
   pickFrom?: Student[];
   numeric?: boolean;
   /** a list, one point per line; speaking adds a line */
@@ -49,6 +51,7 @@ export function Sheet({ ask, ai, onClose }: { ask: Ask; ai: boolean; onClose: ()
           <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/70" onClick={onClose} aria-label="Close"><Icon name="close" className="h-4 w-4" /></button>
         </div>
         {ask.long && value && !typing && <ul className="item space-y-1 px-4 py-3 pl-8">{value.split("\n").filter(Boolean).map((l, i) => <li key={i} className="list-disc text-sm">{l}</li>)}</ul>}
+        {ask.options && <div className="flex flex-wrap justify-center gap-2">{ask.options.map((o) => <button type="button" key={o.value} className={`chip ${o.value === ask.suggested ? "chip-on" : ""}`} onClick={() => send(o.value)}>{o.label}{o.value === ask.suggested && <span className="ml-1 text-[10px] opacity-70">· likely</span>}</button>)}</div>}
         <div className="text-center">
           <Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} />
           <p className="text-sm font-semibold" aria-live="polite">{talk.live ? "Listening…" : ask.long ? "Tap and say a point to add" : "Tap and say it"}</p>
@@ -56,7 +59,6 @@ export function Sheet({ ask, ai, onClose }: { ask: Ask; ai: boolean; onClose: ()
           {!ask.long && value && !talk.live && <p className="mt-1 text-lg font-bold">{value}</p>}
         </div>
         {talk.error && <p className="note-warn">{talk.error}</p>}
-        {ask.options && <div className="flex flex-wrap justify-center gap-2">{ask.options.map((o) => <button type="button" key={o.value} className="chip" onClick={() => send(o.value)}>{o.label}</button>)}</div>}
         {ask.pickFrom && (
           <select className="field" aria-label="Choose from the class list" value="" onChange={(e) => send(e.target.value)}>
             <option value="">Or choose from the class list…</option>

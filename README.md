@@ -113,9 +113,17 @@ The tests cover the parser, name matching, missing-detail inputs, corrections, s
 - Recognition accuracy has not been measured on real classroom audio
 - Chrome's speech recognition may send audio to Google. With a key, audio, transcript and class names go to Gemini. Real student use needs consent and DPDP Act compliance
 
-## Backup, offline and asking
+## Usual totals and suggestions (prototype)
 
-- Settings, Backup and export: save a copy of all records, restore it, or download marks as a CSV for Excel.
+- A test with no total said gets the usual one: Unit Test 25, Class Test 25, Periodic Test 40, Weekly Test 20, Mid Term 100, Final Exam 100, Quiz 10, Assignment 20.
+- If the teacher says a different total, both are shown and the teacher picks.
+- Three saved tests of one kind in a row with the same total make it the new usual.
+- Missing class, subject and test name are offered as choices with the likeliest first, based on the students named and what was saved before.
+- All of this is learnt and kept on the device. Pooling it on a server across teachers is not built.
+
+## Download, offline and asking
+
+- Settings, Download: save all marks and feedback as a CSV file that opens in Excel. Parent meetings are not included.
 - The app opens without a network after one visit and can be added to the home screen. Browser speech recognition still needs the internet, so type when offline.
 - On the Students page, ask "how is Rahul doing?", "who needs help?" or "class 8 A average" and Voca reads the answer aloud.
 - If one speech service fails and another has a key, the server tries it. The AI routes refuse other websites and allow 30 calls a minute from one address, 120 a minute in total and 2,000 a day (`AI_DAILY_LIMIT`), counted per server. This is not a login, so also set a spending limit with the AI provider.

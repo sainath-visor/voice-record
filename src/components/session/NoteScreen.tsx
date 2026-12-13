@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES, savePlan } from "@/lib/activities";
 import { DEMO_FLOWS } from "@/lib/demo";
-import { HowUnderstood } from "./HowUnderstood";
+import { SaidAndFilled } from "./SaidAndFilled";
 import { draftRoster, keepSaid, openItems, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
 import { toRow } from "@/lib/nlu";
 import { pickUp, setKind } from "@/lib/nlu/understand";
@@ -168,7 +168,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           {recording && <h2 className="label !mb-0">What you said</h2>}
           {tab === "summary" && !recording && <SummaryTab draft={draft} edit={edit} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
             onGap={() => document.getElementById("voice-dock")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
-          {tab === "summary" && !recording && draft.kind === "class" && <HowUnderstood draft={draft} />}
+          {tab === "summary" && !recording && draft.kind === "class" && <SaidAndFilled draft={draft} />}
           {(recording || tab === "transcript") && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
           {micFailed && (
             <form className="item space-y-2 p-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onType(typed.trim()); setTyped(""); } }}>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { savePlan } from "../src/lib/activities";
 import { isSaveCommand, isUndoCommand, newDraft, organise } from "../src/lib/nlu/dialog";
-import { explain } from "../src/lib/nlu/explain";
 import { rosterFor } from "../src/lib/nlu";
 import { reconcile } from "../src/lib/nlu/reconcile";
 import { correctRow } from "../src/lib/nlu/review";
@@ -35,14 +34,5 @@ describe("AI cross-check", () => {
   it("asks before accepting a student only the AI heard", () => {
     const extra = reconcile(d, { context: {}, heard: [heard("Aman", 10)] }, roster).rows.at(-1)!;
     expect(extra.match.status).toBe("check");
-  });
-});
-
-describe("how Voca understood this", () => {
-  it("shows the split, the match and the decision", () => {
-    const info = explain(run("18 marks Rahul. Everyone else got 20."), data);
-    expect(info.steps[0]).toMatchObject({ heard: "Rahul", decision: "Ready to save" });
-    expect(info.steps[0].match).toContain("exact name");
-    expect(info.setAside).toHaveLength(1);
   });
 });

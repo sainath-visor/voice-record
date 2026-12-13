@@ -18,7 +18,14 @@ export interface Context { className?: string; section?: string; subject?: strin
   /** when the test was held, if not today */
   date?: string;
   /** the class was not said; it was worked out from who was named */
-  classFromNames?: boolean }
+  classFromNames?: boolean;
+  /** where the total came from: the usual total for this kind of test, or the teacher */
+  maxFrom?: "usual" | "said";
+  /** the teacher has answered "your number or the usual one?" */
+  maxChecked?: boolean }
+
+/** What the teacher ended up saving, kept so that later suggestions are better. */
+export interface Choice { slot: "class" | "subject" | "maxMarks"; value: string; date: string; subject?: string; testType?: string; suggested?: string }
 
 /** What a parser (rules or AI) hears. It never decides which student record a name belongs to. */
 export interface HeardStudent {
@@ -103,4 +110,5 @@ export interface Data {
   records: AssessmentRecord[]; meetings: Meeting[]; sessions: Session[];
   /** unfinished notes. Starting a new one never removes another. */
   drafts: Draft[];
+  choices?: Choice[];
 }

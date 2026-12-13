@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ask } from "../src/lib/ask";
-import { marksCsv, readBackup, toBackup } from "../src/lib/backup";
+import { marksCsv } from "../src/lib/export";
 import { tooMany } from "../src/lib/limit";
 import { seedData } from "../src/lib/seed";
 
 const data = seedData();
 
-describe("backup", () => {
-  it("restores exactly what was saved", () => expect(readBackup(toBackup(data))).toEqual(data));
-  it("refuses other files", () => {
-    expect(readBackup("hello")).toBeTypeOf("string");
-    expect(readBackup('{"app":"voca","data":{}}')).toBeTypeOf("string");
-  });
-  it("refuses a damaged entry", () => {
-    for (const damaged of [{ students: [null] }, { records: [{}] }, { drafts: [{ id: "x" }] }])
-      expect(readBackup(toBackup({ ...data, ...damaged } as never))).toBeTypeOf("string");
-  });
+describe("Excel download", () => {
   it("writes one row per mark, and no cell can run as a formula", () => {
     const bad = { ...data, students: data.students.map((s, i) => (i === 0 ? { ...s, name: "=1+1" } : s)) };
     expect(marksCsv(data).split("\r\n")).toHaveLength(data.records.length + 1);
