@@ -105,6 +105,10 @@ function mergeRows(rows: Row[], heard: HeardStudent[], roster: Student[]): Row[]
   return out;
 }
 
+/** Matches the cards against another class list. A student already chosen who is on it stays chosen. */
+export const rematch = (rows: Row[], roster: Student[]): Row[] => rows.map((r) =>
+  (r.match.status === "confident" && roster.some((s) => s.id === r.match.studentId) ? r : { ...toRow(r, roster), key: r.key }));
+
 /** Renames, merges or drops the cards the teacher has put right. */
 export function applyFixes(rows: Row[], fixes: Fixes, roster: Student[]): Row[] {
   return Object.entries(fixes).reduce((list, [from, to]) => {
@@ -177,11 +181,13 @@ export function organise(d: Draft, data: Data): Draft {
   const said = { ...parseContext(normalise(words), subjects), ...(added !== null ? kept : {}) };
   // names are read against every class first, so the class can be worked out from them
   const everyone = draftRoster({ ...d, context: {} }, data);
-  const known = fillKnown(withClass(said, parseTranscript(words, everyone, "assessment", subjects).heard, data), data.settings, data.students);
+  // the class is worked out from who the teacher says was meant, not only from what the mic wrote
+  const meant = (heard: HeardStudent[]) => heard.map((h) => ({ ...h, spokenName: Object.entries(fixes).reduce((name, [from, to]) => (name.toLowerCase() === from ? to : name), h.spokenName) })).filter((h) => h.spokenName);
+  const known = fillKnown(withClass(said, meant(parseTranscript(words, everyone, "assessment", subjects).heard), data), data.settings, data.students);
   const scoped = rosterFor(data.students, known);
   const roster = scoped.length ? scoped : draftRoster({ ...d, context: known }, data);
   const parsed = parseTranscript(words, roster, "assessment", subjects);
-  const context = withUsualTotal(fillKnown(withClass({ ...parsed.context, ...(added !== null ? kept : {}), ...d.chosen }, parsed.heard, data), data.settings, data.students), data.choices);
+  const context = withUsualTotal(fillKnown(withClass({ ...parsed.context, ...(added !== null ? kept : {}), ...d.chosen }, meant(parsed.heard), data), data.settings, data.students), data.choices);
   const heard = parsed.heard.map((h) => { const copy = { ...h, observations: [...h.observations], notes: [...h.notes] }; fillFullMarks(copy, context.maxMarks); return copy; });
   // coming back to a student, in the same breath or later, always lands on the same card
   const rows = applyFixes(mergeRows(added !== null ? d.rows : [], heard, roster), fixes, roster);
@@ -303,7 +309,7 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
     if (q.slot !== "class") return { ...d, context };
     // now that the class is known, match every card against that class list again
     const roster = rosterFor(data.students, context);
-    return { ...d, context, rows: d.rows.map((r) => ({ ...toRow(r, roster), key: r.key })) };
+    return { ...d, context, rows: rematch(d.rows, roster) };
   }
   if (q.kind === "step") {
     if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, q.step!] };

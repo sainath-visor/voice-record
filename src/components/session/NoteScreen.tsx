@@ -4,7 +4,7 @@ import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES, savePlan } from "@/lib/activities";
 import { DEMO_FLOWS } from "@/lib/demo";
 import { SaidAndFilled } from "./SaidAndFilled";
-import { draftRoster, fixName, keepSaid, openItems, type Question, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
+import { draftRoster, fixName, keepSaid, openItems, type Question, relevantSample, sourceText } from "@/lib/nlu/dialog";
 import { toRow } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
 import { pickUp, setKind } from "@/lib/nlu/understand";
@@ -36,11 +36,13 @@ interface Props {
   updates: string[] | null;
   /** typing, for when the mic cannot be used */
   onType: (text: string) => void;
+  /** build the summary again from an edited transcript */
+  onRegenerate: () => void;
   onDone: () => void; onResume: () => void; onClose: () => void; onSave: () => void;
 }
 
 /** One screen for a whole note: record, read it three ways, fill the gaps, save. */
-export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo, finishing, notice, updates, onType, onDone, onResume, onClose, onSave }: Props) {
+export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo, finishing, notice, updates, onType, onRegenerate, onDone, onResume, onClose, onSave }: Props) {
   const { data } = useStore();
   const recording = draft.stage === "record";
   const [tab, setTab] = useState<Tab>(recording ? "transcript" : "summary");
@@ -49,6 +51,12 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   /** the last change made on the summary, so it can be undone */
   const [changed, setChanged] = useState<{ before: Draft; list: string[] } | null>(null);
   const [typed, setTyped] = useState("");
+  /** what was deleted on this note, newest last, each with the note as it was just before */
+  const [trail, setTrail] = useState<{ label: string; before: Draft }[]>([]);
+  /** any other change ends the undo, so undoing can never take back later work */
+  const change = (make: (d: Draft) => Draft) => { setTrail([]); edit(make); };
+  const drop = (label: string, make: (d: Draft) => Draft) => { setTrail((t) => [...t, { label, before: draft }]); setChanged(null); edit(make); };
+  const undoDrop = () => { const last = trail[trail.length - 1]; if (!last) return; edit(() => last.before); setTrail(trail.slice(0, -1)); };
   const [cardKey, setCardKey] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -66,13 +74,14 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   const picked = useMemo(() => (recording ? pickUp(draft, data, speech.interim) : null), [recording, draft, data, speech.interim]);
   const found = Boolean(picked && (picked.details.length || picked.students.length || draft.kindSet || demo || picked.kind === "meeting"));
   /** a tap on anything missing goes straight to its choices */
-  const openQuestion = (q: Question) => setAsk(questionAsk(q, draft, data, (next) => { setChanged({ before: draft, list: describeChanges(draft, next, data) }); setReply(""); edit(() => next); }, Boolean(demo)));
-  const putRight = (from: string, to: string) => edit((d) => fixName(d, data, from, to));
-  const changeName = (from: string) => { speech.stop(); setAsk({ title: `Who is “${from}”?`, pickFrom: draftRoster({ ...draft, context: {} }, data), onSubmit: (v) => { putRight(from, v.replace(/[.]+$/, "")); return true; } }); };
+  const openQuestion = (q: Question) => setAsk(questionAsk(q, draft, data, (next) => { setChanged({ before: draft, list: describeChanges(draft, next, data) }); setReply(""); change(() => next); }, Boolean(demo)));
+  const putRight = (from: string, to: string) => change((d) => fixName(d, data, from, to));
+  const changeName = (from: string) => { speech.stop(); setAsk({ title: `Who is “${from}”?`, pickFrom: draftRoster({ ...draft, context: picked?.context ?? draft.context }, data), onSubmit: (v) => { putRight(from, v.replace(/[.]+$/, "")); return true; } }); };
   /** spoken commands. Saving something incomplete still opens the sheet that says what will happen. */
   function command(said: "save" | "undo") {
     if (said === "undo") {
-      if (changed) { edit(() => changed.before); setChanged(null); setReply("Undone."); }
+      if (trail.length) { undoDrop(); setReply("Undone."); }
+      else if (changed) { edit(() => changed.before); setChanged(null); setReply("Undone."); }
       else setReply("There is nothing to undo.");
     } else if (blockers.length) setReply(blockers[0]);
     else trySave();
@@ -81,7 +90,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   function showSource(next: Highlight) { if (talking) return; setHighlight(next); setTab("transcript"); }
 
   // each stage opens at the top of its main tab
-  useEffect(() => { setTab(draft.stage === "record" ? "transcript" : "summary"); setReply(""); setChanged(null); setHighlight(null); setConfirming(false); setCardKey(null); requestAnimationFrame(() => scroller.current?.scrollTo({ top: 0 })); }, [draft.stage]);
+  useEffect(() => { setTab(draft.stage === "record" ? "transcript" : "summary"); setReply(""); setChanged(null); setHighlight(null); setConfirming(false); setCardKey(null); setTrail([]); requestAnimationFrame(() => scroller.current?.scrollTo({ top: 0 })); }, [draft.stage]);
   useEffect(() => { if (recording && tab === "transcript") scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }, [draft.transcript, draft.turns.length, speech.interim, tab, recording]);
 
   function open(next: Tab) {
@@ -131,7 +140,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           {notice && <p className="note-warn" role="alert">{notice}</p>}
           {stale && (
             <div className="note-warn flex items-center justify-between gap-2"><span>The transcript changed.</span>
-              <button className="btn btn-ink min-h-9 text-xs" onClick={() => { if (confirm("Update the summary from your edited transcript? This may replace changes you made on the cards.")) edit((d) => regenerate(d, data)); }}>Update summary</button></div>
+              <button className="btn btn-ink min-h-9 text-xs" onClick={() => { if (confirm("Update the summary from your edited transcript? This may replace changes you made on the cards.")) { setTrail([]); onRegenerate(); } }}>Update summary</button></div>
           )}
           {tab === "summary" && !recording && (
             <VoiceDock draft={draft} ai={ai}
@@ -139,7 +148,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
               onCommand={command}
               onOpen={openQuestion}
               onTalking={setTalking}
-              onApply={(next, list) => { setChanged({ before: draft, list }); setReply(""); edit(() => next); }} />
+              onApply={(next, list) => { setChanged({ before: draft, list }); setReply(""); change(() => next); }} />
           )}
           {tab === "summary" && !recording && changed && (
             <section className="rounded-2xl bg-lime/45 px-3 py-2 text-sm" role="status">
@@ -164,11 +173,12 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
                 <h2 className="text-sm font-semibold">Picking up</h2>
                 {!demo && (
                   <div className="flex gap-1" role="group" aria-label="Kind of note">
-                    {(["class", "meeting"] as const).map((k) => <button key={k} type="button" aria-pressed={picked.kind === k} className={`chip !min-h-8 !px-3 !text-xs ${picked.kind === k ? "chip-on" : ""}`}
+                    {(["class", "meeting"] as const).map((k) => <button key={k} type="button" aria-pressed={found && picked.kind === k} className={`chip !min-h-8 !px-3 !text-xs ${found && picked.kind === k ? "chip-on" : ""}`}
                       onClick={() => edit((d) => ({ ...setKind(d, k), kindSet: true }))}>{KIND_LABEL[k]}</button>)}
                   </div>
                 )}
               </div>
+              {!demo && <p className="text-xs text-black/55">Voca picks the kind of note from what you say. Tap only to change it.</p>}
               {picked.kind === "class" && <TestDetails context={picked.context} data={data} onChoose={(change) => edit((d) => ({ ...d, chosen: { ...d.chosen, ...change } }))} />}
               {picked.students.length || (picked.kind === "meeting" && picked.details.length) ? <PickedUpList picked={picked} onChange={changeName} onFix={putRight} />
                 : <p className="text-xs text-black/55">Names, marks and notes show up here as you talk. No forms, no fixed order.</p>}
@@ -184,10 +194,10 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           )}
           {recording && picked && picked.students.length > 0 && <p className="text-xs text-black/55">Wrong name? Tap it above, or say “merge {picked.students.find((s) => s.unknown)?.name.replace(/\?$/, "") ?? "Priya"} with Rahul”.</p>}
           {recording && <h2 className="label !mb-0">What you said</h2>}
-          {tab === "summary" && !recording && <SummaryTab draft={draft} edit={edit} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
+          {tab === "summary" && !recording && <SummaryTab draft={draft} edit={change} drop={drop} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
             onGap={openQuestion} />}
           {tab === "summary" && !recording && draft.kind === "class" && <SaidAndFilled draft={draft} />}
-          {(recording || tab === "transcript") && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
+          {(recording || tab === "transcript") && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={change} ask={setAsk} />}
           {micFailed && (
             <form className="item space-y-2 p-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onType(typed.trim()); setTyped(""); } }}>
               <label><span className="label">{draft.kind === "meeting" ? `Mic not working? Type what the ${speaker.toLowerCase()} said` : "Mic not working? Type it here"}</span>
@@ -212,7 +222,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
             {draft.kind === "meeting" && (
               <select className="field !min-h-10 !text-sm" aria-label="Student for this meeting" value={draft.rows[0]?.match.studentId ?? ""} onChange={(e) => {
                 const s = data.students.find((x) => x.id === e.target.value);
-                edit((d) => ({ ...d, rows: s ? [toRow({ spokenName: s.name.split(" ")[0], marks: null, maxMarks: null, absent: false, strengths: [], improvements: [], observations: [], notes: [] }, [], { status: "confident", studentId: s.id, candidates: [s.id] })] : [] }));
+                edit((d) => ({ ...d, kindSet: true, rows: s ? [toRow({ spokenName: s.name.split(" ")[0], marks: null, maxMarks: null, absent: false, strengths: [], improvements: [], observations: [], notes: [] }, [], { status: "confident", studentId: s.id, candidates: [s.id] })] : [] }));
               }}>
                 <option value="">Student: found from the conversation</option>
                 {draftRoster(draft, data).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.className}{s.section} · Roll {s.rollNo}</option>)}
@@ -226,6 +236,12 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           </>
         ) : (
           <>
+            {trail.length > 0 && !talking && (
+              <p className="item flex items-center justify-between gap-2 px-3 py-1 text-sm" role="status">
+                <span className="truncate">{trail[trail.length - 1].label}</span>
+                <button type="button" className="min-h-9 shrink-0 font-semibold underline" onClick={undoDrop}>↶ Undo</button>
+              </p>
+            )}
             {talking && <p className="text-center text-xs font-medium text-amber-900">Finish talking first: tap the mic above.</p>}
             {!talking && (blockers.length > 0 || incomplete) && (
               <p className="text-center text-xs font-medium text-amber-900">
@@ -242,8 +258,8 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
       {confirming && plan && <SaveSheet plan={plan} students={data.students} onClose={() => setConfirming(false)} onSave={() => { setConfirming(false); onSave(); }} />}
       {ask && <Sheet ask={ask} ai={ai} onClose={() => setAsk(null)} />}
       {card && !recording && <CardEditor draft={draft} row={card} roster={roster} ai={ai} demo={Boolean(demo)} onClose={() => setCardKey(null)}
-        onSave={(next, said) => { setChanged(null); edit((d) => said.reduce(keepSaid, { ...d, rows: d.rows.map((r) => (r.key === next.key ? next : r)) })); setReply("Card saved."); }}
-        onRemove={() => edit((d) => ({ ...d, rows: d.rows.filter((r) => r.key !== card.key) }))} onShow={(name) => showSource({ name })} />}
+        onSave={(next, said) => { setChanged(null); change((d) => said.reduce(keepSaid, { ...d, rows: d.rows.map((r) => (r.key === next.key ? next : r)) })); setReply("Card saved."); }}
+        onRemove={() => drop(`Removed ${card.spokenName || "the card with no name"}`, (d) => ({ ...d, rows: d.rows.filter((r) => r.key !== card.key) }))} onShow={(name) => showSource({ name })} />}
     </div>
   );
 }

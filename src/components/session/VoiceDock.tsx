@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useTalk } from "@/hooks/useTalk";
+import { useServerAI } from "@/hooks/useServerAI";
+import { aiEdit } from "@/lib/ai-edit";
 import { describeChanges } from "@/lib/nlu/changes";
 import { answerItem, draftRoster, fillByVoice, isSaveCommand, isUndoCommand, keepSaid, openItems, type Question } from "@/lib/nlu/dialog";
 import { useStore } from "@/lib/store";
@@ -44,16 +46,26 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onOpen, onTal
   const open = useMemo(() => openItems(draft, data), [draft, data]);
   const roster = draftRoster(draft, data);
 
-  function apply(said: string) {
+  const { extract } = useServerAI();
+  const [reading, setReading] = useState(false);
+
+  async function apply(said: string) {
     if (isSaveCommand(said) || isUndoCommand(said)) { setMissed(""); onCommand(isSaveCommand(said) ? "save" : "undo"); return; }
     const result = fillByVoice(draft, data, said);
-    const changes = describeChanges(draft, result.draft, data);
-    if (!changes.length && !result.filled) { setMissed(said); return; }
+    let next = result.draft;
     setMissed("");
-    onApply(keepSaid(result.draft, said), changes);
+    // the AI reads the words first; the built-in result stands if it cannot
+    if (extract && draft.kind === "class") {
+      setReading(true);
+      next = (await aiEdit(draft, result.draft, said, data)) ?? result.draft;
+      setReading(false);
+    }
+    const changes = describeChanges(draft, next, data);
+    if (!changes.length && !result.filled) { setMissed(said); return; }
+    onApply(keepSaid(next, said), changes);
   }
   const talk = useTalk(data.settings.language, ai, sample, apply);
-  const talking = talk.live || talk.busy;
+  const talking = talk.live || talk.busy || reading;
   useEffect(() => { onTalking(talking); return () => onTalking(false); }, [talking]); // eslint-disable-line react-hooks/exhaustive-deps
   // items tick off while the teacher is still talking
   const hearing = useMemo(() => (talk.said ? openItems(fillByVoice(draft, data, talk.said).draft, data) : open), [talk.said, draft, data, open]);
@@ -69,11 +81,11 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onOpen, onTal
   return (
     <section id="voice-dock" aria-label={title} className={`rounded-3xl p-3 ${required ? "border border-amber-400 bg-amber-50/90" : "item"}`}>
       <div className="flex items-center gap-3">
-        <div className="shrink-0"><Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} /></div>
+        <div className="shrink-0"><Orb size="small" live={talk.live} busy={talk.busy || reading} onClick={talk.toggle} /></div>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">{title}</h2>
           <p className="text-xs font-medium" aria-live="polite">
-            {talk.live ? (sample !== undefined ? "Listening to the sample…" : "Listening. Tap when you finish.") : talk.busy ? "Writing it down…" : "Tap the mic and say it. “Save” and “undo” work too."}
+            {talk.live ? (sample !== undefined ? "Listening to the sample…" : "Listening. Tap when you finish.") : reading ? "Updating the cards…" : talk.busy ? "Writing it down…" : "Tap the mic and say it. “Save” and “undo” work too."}
           </p>
         </div>
       </div>

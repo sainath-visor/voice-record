@@ -43,22 +43,22 @@ describe("AI routes", () => {
 });
 
 describe("cost settings", () => {
-  it("writes down speech on the pinned model with minimal thinking", async () => {
+  it("writes down speech on the pinned model with low thinking", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     const spy = reply("Rahul got 18");
     vi.stubGlobal("fetch", spy);
     const { askGemini } = await import("@/lib/gemini");
     await askGemini([{ text: "hi" }]);
-    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.5-flash-lite:generateContent");
-    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "minimal" });
+    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.8-flash:generateContent");
+    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
   });
-  it("reads fields on the cheaper text model with low thinking", async () => {
+  it("reads fields with medium thinking", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
     const spy = reply("{}");
     vi.stubGlobal("fetch", spy);
     await call({ transcript: "Rahul 18" });
-    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.1-flash-lite:generateContent");
-    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.8-flash:generateContent");
+    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "medium" });
   });
 });
 

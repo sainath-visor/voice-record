@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { answerItem, draftRoster, fixName, mergeSame, openItems, sourceText, type Question } from "@/lib/nlu/dialog";
+import { answerItem, draftRoster, fixName, mergeSame, openItems, rematch, sourceText, type Question } from "@/lib/nlu/dialog";
 import { parseContext } from "@/lib/nlu/context";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
 import { maxFor, rowIssues } from "@/lib/nlu/review";
@@ -21,6 +21,8 @@ import type { Ask } from "./Sheet";
 interface Props {
   draft: Draft;
   edit: (change: (d: Draft) => Draft) => void;
+  /** delete something, with an undo */
+  drop: (label: string, change: (d: Draft) => Draft) => void;
   ask: (a: Ask) => void;
   /** open the full editor for one student card */
   onCard: (rowKey: string) => void;
@@ -35,25 +37,20 @@ type ListKey = "strengths" | "improvements" | "steps" | "observations";
 const SECTIONS: [ListKey, string, string][] = [["strengths", "Done well", "bg-lime/55"], ["improvements", "Not done well", "bg-lilac/55"], ["steps", "How to improve", "bg-peach/55"], ["observations", "Notes", "bg-white/80"]];
 const gap = "rounded-xl border border-dashed border-amber-500 bg-amber-50 text-amber-900";
 
+/** The small cross on anything that can be thrown away. Undo appears above Save. */
+export const Delete = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button type="button" aria-label={`Delete ${label}`} onClick={onClick} className="grid h-8 w-8 shrink-0 place-items-center"><Icon name="close" className="h-3 w-3 text-black/45" /></button>
+);
+
 /** The organised view: every detail sits in its card, and every gap can be tapped. */
-export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Props) {
+export function SummaryTab({ draft, edit, drop, ask, onCard, onShow, onGap, demo }: Props) {
   const { data, update } = useStore();
   const items = openItems(draft, data);
   const c = draft.context;
   const roster = draftRoster(draft, data);
   const student = (r: Row) => (r.match.status === "confident" ? data.students.find((s) => s.id === r.match.studentId) : undefined);
 
-  /** the last card removed here, so a wrong tap can be taken back */
-  const [removed, setRemoved] = useState<{ row: Row; at: number } | null>(null);
-  function remove(r: Row) {
-    setRemoved({ row: r, at: draft.rows.findIndex((x) => x.key === r.key) });
-    edit((d) => ({ ...d, rows: d.rows.filter((x) => x.key !== r.key) }));
-  }
-  function restore() {
-    if (!removed) return;
-    edit((d) => ({ ...d, rows: [...d.rows.slice(0, removed.at), removed.row, ...d.rows.slice(removed.at)] }));
-    setRemoved(null);
-  }
+  const remove = (r: Row) => drop(`Removed ${r.spokenName || "the card with no name"}`, (d) => ({ ...d, rows: d.rows.filter((x) => x.key !== r.key) }));
 
   const setRow = (key: string, change: Partial<Row>) => edit((d) => ({ ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...change } : r)) }));
 
@@ -135,7 +132,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
           const { className, section } = heard;
           if (!className || !section || !classes.includes(`${className}-${section}`)) return false;
           const next = rosterFor(data.students, { className, section });
-          edit((d) => ({ ...d, context: withUsualTotal({ ...d.context, className, section, classFromNames: false }, data.choices), rows: d.rows.map((r) => ({ ...toRow(r, next), key: r.key })) }));
+          edit((d) => ({ ...d, context: withUsualTotal({ ...d.context, className, section, classFromNames: false }, data.choices), rows: rematch(d.rows, next) }));
         } else if (slot === "maxMarks") {
           const total = Number(normalise(v).match(/\d+/)?.[0]);
           if (!(total > 0)) return false;
@@ -287,10 +284,15 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                 {r.notes.map((n) => <p key={n} className="text-xs text-amber-800">{n}</p>)}
                 {/* the three questions are always shown, so a gap is as visible as an answer */}
                 {SECTIONS.map(([key, title, tone]) => (key !== "observations" || r[key].length > 0) && (
-                  <button type="button" key={key} onClick={() => onCard(r.key)} className="flex w-full items-start gap-2 text-left">
+                  <div key={key} className="flex w-full items-start gap-2">
                     <span className="w-20 shrink-0 pt-1.5 text-[11px] leading-tight text-black/50">{title}</span>
-                    <span className="flex flex-1 flex-wrap gap-1">{(r[key] ?? []).map((text, i) => <span key={`${text}-${i}`} className={`rounded-xl px-2.5 py-1.5 text-xs font-medium ${tone}`}>{text}</span>)}{!r[key]?.length && <span className="pt-1.5 text-xs text-black/35">Not said · tap to add</span>}</span>
-                  </button>
+                    <span className="flex flex-1 flex-wrap gap-1">{(r[key] ?? []).map((text, i) => (
+                      <span key={`${text}-${i}`} className={`flex items-center rounded-xl text-xs font-medium ${tone}`}>
+                        <button type="button" className="py-1.5 pl-2.5 text-left" onClick={() => onCard(r.key)}>{text}</button>
+                        <Delete label={text} onClick={() => drop(`Deleted “${text}”`, (d) => ({ ...d, rows: d.rows.map((x) => (x.key === r.key ? { ...x, [key]: (x[key] ?? []).filter((_, j) => j !== i) } : x)) }))} />
+                      </span>
+                    ))}{!r[key]?.length && <button type="button" className="pt-1.5 text-xs text-black/35" onClick={() => onCard(r.key)}>Not said · tap to add</button>}</span>
+                  </div>
                 ))}
                 <button type="button" onClick={() => onCard(r.key)} aria-label={`Edit card for ${label}`} className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white/70 text-xs font-semibold">
                   <Icon name="mic" className="h-3.5 w-3.5" />{empty ? "Add feedback" : "Add or edit"}
@@ -302,10 +304,6 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
               </article>
             );
           })}
-          {removed && (
-            <p className="item flex items-center justify-between px-3 py-1 text-sm" role="status">Removed {removed.row.spokenName || "the card with no name"}
-              <button type="button" className="min-h-9 font-semibold underline" onClick={restore}>Undo</button></p>
-          )}
           {!draft.rows.length && (
             <section className="item space-y-2 p-3">
               <p className="text-sm text-black/55">No student was caught. Add one here, or continue the transcript, for example “Rahul got 18”.</p>
@@ -328,7 +326,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             </div>
           )}
           {Object.values(draft.meeting).some((v) => v.length) ? (
-            <section className="item px-4 py-1"><MeetingSummary meeting={draft.meeting} onEdit={editSection} /></section>
+            <section className="item px-4 py-1"><MeetingSummary meeting={draft.meeting} onEdit={editSection} onDelete={(k, i) => drop(`Deleted “${draft.meeting[k][i]}”`, (d) => ({ ...d, meeting: { ...d.meeting, [k]: d.meeting[k].filter((_, j) => j !== i) } }))} /></section>
           ) : <p className="item p-3 text-sm text-black/55">Nothing to summarise yet. Continue the transcript, or add a line below.</p>}
               {items.filter((q) => q.kind === "step").map((q) => (
                 <button type="button" key={q.id} onClick={() => onGap(q)} className={`block w-full px-3 py-2.5 text-left ${gap}`}><span className="block text-sm font-semibold">+ {q.question}</span><span className="text-xs">Not discussed. Tap to say it, pick one or skip.</span></button>
@@ -340,7 +338,12 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
       {(draft.general.length > 0) && (
         <section className="item p-3">
           <h3 className="text-xs font-semibold text-black/55">About the whole class (tap to edit)</h3>
-          {draft.general.map((text, i) => <button type="button" key={`${text}-${i}`} onClick={() => line("General note", draft.general, i, (next) => edit((d) => ({ ...d, general: next })))} className="block w-full py-1 text-left text-sm">{text}</button>)}
+          {draft.general.map((text, i) => (
+            <div key={`${text}-${i}`} className="flex items-start gap-1">
+              <button type="button" onClick={() => line("General note", draft.general, i, (next) => edit((d) => ({ ...d, general: next })))} className="min-w-0 flex-1 py-1 text-left text-sm">{text}</button>
+              <Delete label={text} onClick={() => drop("Deleted a class note", (d) => ({ ...d, general: d.general.filter((_, j) => j !== i) }))} />
+            </div>
+          ))}
         </section>
       )}
     </div>

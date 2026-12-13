@@ -45,6 +45,15 @@ export interface HeardStudent {
   earlier?: number;
 }
 
+/** A record as the AI hands it back after cleaning up. */
+export interface Cleaned extends HeardStudent {
+  /** the card it is about. Absent when the AI found a student the built-in reader missed */
+  id?: string;
+  notAStudent?: boolean;
+  /** the student on the class list the AI believes was meant */
+  listName?: string;
+}
+
 export type MatchStatus = "confident" | "check" | "unknown";
 export interface Match { status: MatchStatus; studentId: string | null; candidates: string[] }
 
@@ -76,6 +85,8 @@ export interface Draft {
   kind: "class" | "meeting";
   /** the teacher said which kind this is, so it is not worked out from the words */
   kindSet?: boolean;
+  /** the kind was worked out from the words, so it can still change */
+  autoKind?: boolean;
   activity: ActivityId;
   stage: "record" | "review";
   /** class updates: everything said */

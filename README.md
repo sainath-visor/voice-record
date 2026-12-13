@@ -23,15 +23,16 @@ Without Docker: `npm ci && npm run dev` (Node 20.19 or newer).
 1. Talk, then tap **Done · create summary**. The summary is made only now.
 2. **Edit anything.** Tap **Edit card** to change a student, marks, absence, strengths, areas of improvement and notes. Meeting sections have **Edit**. Each editor shows **What was said**, with **Show in transcript** to highlight it.
 3. **Voice first.** The top of the summary lists what is missing, with a mic. Say it all in one go, such as "Unit test 3, Ananya Das, remove Gurmeet, Kavya got 16". Items tick off, the cards update, and **Undo** is there. **Tap choices instead** and **Type instead** are the backups. **Add feedback** on a card opens a mic for that student.
-4. **Continue transcript** to say more, then **Done · update summary**. New words are applied, a list shows what changed, and your edits are kept. If you rewrite the transcript text itself, use **Regenerate summary**.
+4. **Delete anything** with its ×: a point, a class note, a meeting line or a card. **Undo** appears above Save.
+5. **Continue transcript** to say more, then **Done · update summary**. New words are applied, a list shows what changed, and your edits are kept. If you rewrite the transcript text itself, use **Regenerate summary**.
 
 The class is worked out from the students named when it is not said. **Every unfinished note is kept as a draft** on Home; starting a new one never deletes another (clear them in Settings if you like).
 
-5. **Save at any time.** You never need every detail. Missing marks are left empty; without a test name it is saved as "Untitled test"; without total marks, marks are saved with no percentage. The only cards held back are ones that could put wrong data on a student (unclear or unknown name, same student twice, impossible mark). Voca tells you which, saves the rest, and keeps those in your draft.
+6. **Save at any time.** You never need every detail. Missing marks are left empty; without a test name it is saved as "Untitled test"; without total marks, marks are saved with no percentage. The only cards held back are ones that could put wrong data on a student (unclear or unknown name, same student twice, impossible mark). Voca tells you which, saves the rest, and keeps those in your draft.
 
 ## Share with parent (prototype)
 
-On a student's page, **Share with parent** shows the update a parent would get: the latest mark, one strength and one thing to work on. Nothing is sent. Parent, student and administrator screens are not built; only the teacher's screen is.
+On a student's page, **Share with parent** shows the update a parent would get: the latest mark, one strength and one thing to work on. The screen confirms the update as sent, but the endpoint is a stand-in and no message leaves. Parent, student and administrator screens are not built; only the teacher's screen is.
 
 ## Speech services
 
@@ -75,7 +76,7 @@ On the summary mic, say **save** or **undo**. Under a class summary, **How Voca 
 
 ## Optional AI key
 
-Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. There is no switch in the app: the server decides. With a key, audio is transcribed by `gemini-3.5-flash-lite` with minimal thinking (class names are sent for spelling), and the built-in reader picks out the fields. Parent meetings and notes the built-in reader is unsure about are also read by `gemini-3.1-flash-lite` with low thinking. If that fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
+Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. There is no switch in the app: the server decides. With a key, the AI is the main reader. `gemini-3.8-flash` writes down the audio, reads every note (with `gemini-3.5-flash` as its stand-in) and applies spoken corrections on the summary. The built-in reader is the backup and the second opinion: if the two disagree on a mark, or the AI's answer cannot be traced to the words, the teacher picks. A name the mic got wrong is offered for one tap, never assigned. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 

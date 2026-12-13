@@ -15,11 +15,10 @@ import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES } from "@/lib/activities";
 import { DEMO_FLOWS, demoRounds } from "@/lib/demo";
-import { rosterFor } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
-import { draftRoster, newDraft, organise, sourceText } from "@/lib/nlu/dialog";
-import { reconcile } from "@/lib/nlu/reconcile";
-import { type Picked, pickUp, settleKind } from "@/lib/nlu/understand";
+import { draftRoster, newDraft, organise, regenerate, sourceText } from "@/lib/nlu/dialog";
+import { changedSince, reconcile, records } from "@/lib/nlu/reconcile";
+import { type Picked, pickUp, settleKind, addTurns } from "@/lib/nlu/understand";
 import { useStore } from "@/lib/store";
 import { displayName } from "@/lib/teacher";
 import type { Draft, Speaker } from "@/lib/types";
@@ -49,6 +48,7 @@ export default function Home() {
   // one handler for both voices: the real mic and the demo player
   const addWords = (text: string, who?: Speaker) => edit((d) => {
     if (d.kind === "meeting") {
+      if (!who && d.autoKind) return { ...d, turns: addTurns(d.turns, text) };
       const from = who ?? speaker;
       const last = d.turns[d.turns.length - 1];
       return { ...d, turns: last?.speaker === from && !who ? [...d.turns.slice(0, -1), { speaker: from, text: `${last.text} ${text}` }] : [...d.turns, { speaker: from, text }] };
@@ -142,6 +142,11 @@ export default function Home() {
     else { setNotice("The sample lines are finished, so your own mic is on now."); mic.start(); }
   }
 
+  // the note moves into meeting mode as soon as the words show it, with no tap
+  useEffect(() => {
+    if (draft?.stage === "record" && settleKind(draft) !== draft) edit(settleKind);
+  }, [draft && sourceText(draft)]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // "Done" waits for the last words to arrive before organising them
   function done() {
     setFinishing(true);
@@ -158,35 +163,49 @@ export default function Home() {
     if (!draft || !sourceText(draft)) { setNotice("Nothing is recorded yet. Tap the mic and try again."); return; }
     // first work out what kind of note these words are
     const note = settleKind(draft);
+    setNotice("");
     let result = organise(note, data);
     const shown = new Promise((r) => setTimeout(r, 1800));
     if (!draft.organised) setUnderstanding({ words: sourceText(draft), picked: pickUp(note, data) });
-    // with AI on, every note is checked: it sorts the feedback far better than the rules do
-    if (extract && !demoNote) {
-      // richer reading when a key is set; the built-in result stays if it fails
+    if (extract) {
       setFinishing(true);
-      try {
-        const res = await fetch("/api/extract", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(35000),
-          body: JSON.stringify({ transcript: sourceText(note), activity: result.activity, names: rosterFor(data.students, result.context).map((s) => s.name), subjects: data.settings.subjects }) });
-        if (!res.ok) throw new Error();
-        const read = await res.json();
-        if (draft.organised) {
-          // after "Continue transcript" the teacher may have edited, so only new cards are sorted
-          const old = new Set(draft.rows.map((r) => r.match.studentId ?? r.spokenName));
-          const checked = reconcile(result, read, draftRoster(result, data));
-          if (note.kind !== "meeting") result = { ...result, rows: result.rows.map((r) => (old.has(r.match.studentId ?? r.spokenName) ? r : checked.rows.find((x) => x.key === r.key) ?? r)) };
-        }
-        else if (note.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
-        else if (read.heard.length) result = reconcile(result, read, draftRoster(result, data));
-      } catch { setNotice("The online check did not respond. Your summary was still made, so please look it over."); }
+      // after "Continue transcript" only what the new words touched is cleaned
+      result = await cleanUp(result, draft.organised ? draft : undefined);
       setFinishing(false);
     }
     if (!draft.organised) await shown;
     setUnderstanding(null);
     // after "Continue transcript", say what the new words changed
     setUpdates(draft.organised ? describeChanges(draft, result, data) : null);
-    setNotice("");
     edit(() => ({ ...result, stage: "review" }));
+  }
+
+  /** With AI on, every sorted note is sent to be cleaned up. The built-in result stays if that fails. */
+  async function cleanUp(sorted: Draft, before?: Draft): Promise<Draft> {
+    const since = before && changedSince(before, sorted);
+    const part = since?.part ?? sorted;
+    const text = since ? since.words(sourceText(sorted)) : sourceText(sorted);
+    try {
+      const res = await fetch("/api/extract", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(65000),
+        body: JSON.stringify({ transcript: text, activity: sorted.activity, records: records(part), names: draftRoster(sorted, data).map((s) => s.name), subjects: data.settings.subjects }) });
+      if (!res.ok) throw new Error();
+      const cleaned = reconcile(part, await res.json(), draftRoster(sorted, data));
+      return since ? since.merge(cleaned) : cleaned;
+    } catch {
+      setNotice("The online check did not respond. Your summary was still made, so please look it over.");
+      return sorted;
+    }
+  }
+
+  async function redo() {
+    if (!draft) return;
+    let result = regenerate(draft, data);
+    if (extract) {
+      setUnderstanding({ words: sourceText(draft), picked: pickUp(draft, data) });
+      result = await cleanUp(result);
+      setUnderstanding(null);
+    }
+    edit(() => result);
   }
 
   function save() {
@@ -241,7 +260,7 @@ export default function Home() {
   const picker = picking && <DemoPicker onPick={pickFlow} onOwnVoice={ownVoice} onClose={() => setPicking(false)} />;
 
   if (open && draft) return <><NoteScreen draft={draft} edit={edit} ai={ai} speech={speech} speaker={speaker}
-    setSpeaker={setSpeaker} demo={demoNote ? { flowId: draft.demoFlow!, onChange: () => { demo.stop(); setPicking(true); } } : undefined} finishing={finishing} notice={notice} updates={updates} onType={(text) => addWords(text)} onDone={done} onResume={resume} onClose={close} onSave={save} />{understanding && <Understanding {...understanding} />}{picker}</>;
+    setSpeaker={(who) => { setSpeaker(who); edit((d) => ({ ...d, autoKind: false, kindSet: true })); }} demo={demoNote ? { flowId: draft.demoFlow!, onChange: () => { demo.stop(); setPicking(true); } } : undefined} finishing={finishing} notice={notice} updates={updates} onType={(text) => addWords(text)} onRegenerate={redo} onDone={done} onResume={resume} onClose={close} onSave={save} />{understanding && <Understanding {...understanding} />}{picker}</>;
 
   if (saved) return (
     <div className="space-y-4 text-center">

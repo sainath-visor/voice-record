@@ -6,14 +6,14 @@ import type { Data, Draft, Turn } from "../types";
 import { organise, sourceText } from "./dialog";
 import { normalise } from "./index";
 
-const PARENT = "(?:parents?|mother|father|mum|mom|dad|mummy|papa|guardian)";
+const PARENT = "(?:parents?|mother|father|mum|mom|dad|mummy|mumma|papa|guardian)";
 
 export function detectKind(text: string): Draft["kind"] {
   const t = normalise(text);
-  if (/\b(ptm|parents?(?:[\s-]teachers?)? meeting|thank(?:s| you) for coming|(?:your|my) (?:son|daughter|child))\b/i.test(t)) return "meeting";
+  if (/\b(ptm|parents?[\s-]+teachers?|parents? meet(?:ing)?|thank(?:s| you) for coming|(?:your|my) (?:son|daughter|child|ward)|aap(?: ?k[aei]) (?:beta|beti|bacch?a))\b/i.test(t)) return "meeting";
   // several marks mean a test is being read out, even if a parent is mentioned on the way
   if ((t.match(/\b(?:scored|got|gets)\s+\d/gi)?.length ?? 0) >= 2) return "class";
-  return new RegExp(`\\b${PARENT}\\b`, "i").test(t) && /\b(met|meet|meeting|spoke|talk\w*|came|said|says|told|called|visited|discuss\w*|baat)\b/i.test(t) ? "meeting" : "class";
+  return new RegExp(`\\b${PARENT}\\b`, "i").test(t) && /\b(met|meet|meeting|spoke|talk\w*|came|come|said|says|told|called|visited|discuss\w*|here|sitting|with me|baat|aay[aei]|mil[ae])\b/i.test(t) ? "meeting" : "class";
 }
 
 /** One mic cannot tell voices apart, so only lines that are plainly the parent's are marked so. The teacher can tap to switch. */
@@ -32,9 +32,19 @@ export function setKind(d: Draft, kind: Draft["kind"]): Draft {
     : { ...base, activity: "assessment", turns: [], transcript: d.turns.map((t) => t.text).join(" ") };
 }
 
-/** Sorts a first capture into the right kind, unless the teacher or a sample already chose. */
+/** Sorts a first capture into the right kind, unless the teacher or a sample already chose. It can change back while words keep coming. */
 export function settleKind(d: Draft): Draft {
-  return d.kind === "class" && !d.kindSet && !d.demoFlow && !d.organised && detectKind(d.transcript) === "meeting" ? setKind(d, "meeting") : d;
+  if (d.kindSet || d.demoFlow || d.organised || (d.kind === "meeting" && !d.autoKind)) return d;
+  const kind = detectKind(d.kind === "meeting" ? d.turns.map((t) => t.text).join(" ") : d.transcript);
+  return kind === d.kind ? d : { ...setKind(d, kind), autoKind: true };
+}
+
+/** Adds words to a meeting nobody has labelled by hand, marking the lines that are plainly the parent's. */
+export function addTurns(turns: Turn[], text: string): Turn[] {
+  return toTurns(text).reduce<Turn[]>((all, next) => {
+    const last = all[all.length - 1];
+    return last?.speaker === next.speaker ? [...all.slice(0, -1), { ...last, text: `${last.text} ${next.text}` }] : [...all, next];
+  }, turns);
 }
 
 export interface Picked { kind: Draft["kind"]; details: string[]; context: Context; students: PickedStudent[] }

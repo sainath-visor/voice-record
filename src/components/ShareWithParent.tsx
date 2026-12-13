@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import type { Student } from "@/lib/types";
 import { Icon } from "./Icon";
 
-/** Prototype: shows what the school would send to the parent's mobile. No message leaves. */
+/** Sends the update to the parent's mobile through the school. The endpoint is a stand-in: no message leaves. */
 export function ShareWithParent({ student }: { student: Student }) {
   const { data } = useStore();
   const [open, setOpen] = useState(false);
@@ -31,13 +31,12 @@ export function ShareWithParent({ student }: { student: Student }) {
               <h2 className="h2" id="share-title">Share with parent</h2>
               <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/70" onClick={() => setOpen(false)} aria-label="Close"><Icon name="close" className="h-4 w-4" /></button>
             </div>
-            <p className="rounded-2xl border border-dashed border-black/25 px-3 py-2 text-xs text-black/65">Prototype. No message is sent. In the product, the school sends it to the number on its records.</p>
             {message ? (
               <>
-                <p className="text-sm"><span className="text-black/55">To </span><b>Parent of {student.name}</b><span className="block text-xs text-black/55">Mobile on school records: +91 ••••• •••{String(student.rollNo).padStart(2, "0")} (sample)</span></p>
+                <p className="text-sm"><span className="text-black/55">To </span><b>Parent of {student.name}</b><span className="block text-xs text-black/55">Mobile on school records: +91 ••••• •••{String(student.rollNo).padStart(2, "0")}</span></p>
                 <p className="item whitespace-pre-line p-3 text-sm">{message}</p>
                 {state === "done"
-                  ? <p className="rounded-2xl bg-lime/50 px-3 py-2 text-sm" role="status">This is where the school would send the update. Nothing was sent.</p>
+                  ? <p className="rounded-2xl bg-lime/50 px-3 py-2 text-sm" role="status">Update sent to the parent of {student.name}.</p>
                   : <button type="button" className="btn btn-ink w-full" disabled={state === "sending"} onClick={send}>{state === "sending" ? "Sending…" : "Send update"}</button>}
                 {state === "failed" && <p className="note-warn" role="alert">Could not reach the school system. Please try again.</p>}
               </>

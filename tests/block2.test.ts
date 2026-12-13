@@ -32,7 +32,7 @@ describe("AI cross-check", () => {
     expect(correctRow(merged.rows[0], "got 16").conflict).toBeUndefined();
   });
   it("asks before accepting a student only the AI heard", () => {
-    const extra = reconcile(d, { context: {}, heard: [heard("Aman", 10)] }, roster).rows.at(-1)!;
+    const extra = reconcile(d, { context: {}, heard: [heard("Aman", 10)] }, roster).rows.find((r) => r.spokenName === "Aman")!;
     expect(extra.match.status).toBe("check");
   });
 });

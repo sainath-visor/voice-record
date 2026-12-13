@@ -1,6 +1,6 @@
 import { askGemini, hasKey } from "@/lib/gemini";
 import { blocked, readLimited } from "@/lib/guard";
-import { clean, prompt, SCHEMA } from "@/lib/ai-extract";
+import { clean, editPrompt, prompt, SCHEMA } from "@/lib/ai-extract";
 
 export async function POST(req: Request) {
   const no = blocked(req);
@@ -14,7 +14,8 @@ export async function POST(req: Request) {
   const names = Array.isArray(body.names) ? body.names.slice(0, 80).map((n: unknown) => String(n).replace(/\s+/g, " ").slice(0, 60)) : [];
   const subjects = Array.isArray(body.subjects) ? body.subjects.slice(0, 30).map((s: unknown) => String(s).slice(0, 40)) : [];
   try {
-    const text = await askGemini([{ text: prompt(body.activity === "ptm" ? "ptm" : "assessment", names, body.transcript, subjects) }], SCHEMA, "fields");
+    const asked = body.mode === "edit" ? editPrompt(names, body.transcript, body.records) : prompt(body.activity === "ptm" ? "ptm" : "assessment", names, body.transcript, subjects, body.records);
+    const text = await askGemini([{ text: asked }], SCHEMA, "fields");
     return Response.json(clean(JSON.parse(text)));
   } catch (e) {
     console.error(e);

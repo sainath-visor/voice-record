@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { useServerAI } from "@/hooks/useServerAI";
+import { aiEdit } from "@/lib/ai-edit";
 import { useTalk } from "@/hooks/useTalk";
 import { speakToCard } from "@/lib/nlu/dialog";
 import { maxFor } from "@/lib/nlu/review";
@@ -31,8 +33,16 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
   const said = sentencesAbout(draft.transcript, row.spokenName, roster).filter((s) => s.hit).map((s) => s.text);
   const sample = demo ? (card.marks === null && !card.absent ? "Got 20, and asks good questions in class" : "Asks good questions in class") : undefined;
 
-  const talk = useTalk(data.settings.language, ai, sample, (words) => {
-    const next = speakToCard(card, words, [first, row.spokenName]);
+  const { extract } = useServerAI();
+  const [reading, setReading] = useState(false);
+  const talk = useTalk(data.settings.language, ai, sample, async (words) => {
+    let next = speakToCard(card, words, [first, row.spokenName]);
+    if (extract) {
+      setReading(true);
+      const one = { ...draft, rows: [card] };
+      next = (await aiEdit(one, { ...draft, rows: [next] }, `About ${name}: ${words}`, data))?.rows.find((r) => r.key === card.key) ?? next;
+      setReading(false);
+    }
     setCard(next);
     if (typing) setText(asText(next));
     setSpoken((s) => [...s, `${first}: ${words}`]);
@@ -59,7 +69,7 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
           </section>
 
           <div className="text-center">
-            <Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} />
+            <Orb size="small" live={talk.live} busy={talk.busy || reading} onClick={talk.toggle} />
             <p className="text-sm font-semibold" aria-live="polite">{talk.live ? "Listening…" : `Tap and talk about ${first}`}</p>
             <p className="text-xs text-black/55">{talk.said || talk.interim ? `${talk.said} ${talk.interim}` : sample ? `Sample voice: “${sample}”` : "For example: “got 20, good at algebra, needs practice in geometry”"}</p>
           </div>
@@ -94,8 +104,8 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
         </div>
         <div className="flex gap-2 px-4 pt-1 pb-5">
           {draft.kind === "class" && <button type="button" className="btn btn-glass text-red-800" onClick={() => { if (confirm(`Remove ${name} from this summary?`)) { onRemove(); onClose(); } }}>Remove</button>}
-          {talk.live || talk.busy
-            ? <button key="finish" type="button" className="btn btn-ink flex-1" disabled={talk.busy || demo} onClick={talk.toggle}>{talk.busy ? "Writing it down…" : "Finish recording"}</button>
+          {talk.live || talk.busy || reading
+            ? <button key="finish" type="button" className="btn btn-ink flex-1" disabled={talk.busy || reading || demo} onClick={talk.toggle}>{talk.busy || reading ? "Writing it down…" : "Finish recording"}</button>
             : <button key="save" className="btn btn-ink flex-1" disabled={tooHigh}>Save card</button>}
         </div>
       </form>
