@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTalk } from "@/hooks/useTalk";
 import { describeChanges } from "@/lib/nlu/changes";
 import { answerItem, draftRoster, fillByVoice, isSaveCommand, isUndoCommand, keepSaid, openItems, type Question } from "@/lib/nlu/dialog";
@@ -14,6 +14,8 @@ interface Props {
   sample?: string;
   onApply: (next: Draft, changes: string[]) => void;
   onCommand: (command: "save" | "undo") => void;
+  /** true while words are being recorded or written down, so nothing is saved without them */
+  onTalking: (talking: boolean) => void;
 }
 
 /** An example of how to say one missing item. */
@@ -31,7 +33,7 @@ function hint(q: Question, d: Draft, roster: ReturnType<typeof draftRoster>): st
  * Sits at the top of the summary: what is missing, and a mic to say it all in one go.
  * Tapping a choice also works, and typing is there for when talking is not possible.
  */
-export function VoiceDock({ draft, ai, sample, onApply, onCommand }: Props) {
+export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: Props) {
   const { data } = useStore();
   // voice comes first; tapping and typing are opened only when asked for
   const [typing, setTyping] = useState(false);
@@ -50,6 +52,8 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand }: Props) {
     onApply(keepSaid(result.draft, said), changes);
   }
   const talk = useTalk(data.settings.language, ai, sample, apply);
+  const talking = talk.live || talk.busy;
+  useEffect(() => { onTalking(talking); return () => onTalking(false); }, [talking]); // eslint-disable-line react-hooks/exhaustive-deps
   // items tick off while the teacher is still talking
   const hearing = useMemo(() => (talk.said ? openItems(fillByVoice(draft, data, talk.said).draft, data) : open), [talk.said, draft, data, open]);
 

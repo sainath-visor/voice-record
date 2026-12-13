@@ -12,6 +12,10 @@ describe("backup", () => {
     expect(readBackup("hello")).toBeTypeOf("string");
     expect(readBackup('{"app":"voca","data":{}}')).toBeTypeOf("string");
   });
+  it("refuses a damaged entry", () => {
+    for (const damaged of [{ students: [null] }, { records: [{}] }, { drafts: [{ id: "x" }] }])
+      expect(readBackup(toBackup({ ...data, ...damaged } as never))).toBeTypeOf("string");
+  });
   it("writes one row per mark, and no cell can run as a formula", () => {
     const bad = { ...data, students: data.students.map((s, i) => (i === 0 ? { ...s, name: "=1+1" } : s)) };
     expect(marksCsv(data).split("\r\n")).toHaveLength(data.records.length + 1);

@@ -41,3 +41,15 @@ describe("AI routes", () => {
     expect(await res.json()).toEqual({ text: "Rahul got 18" });
   });
 });
+
+describe("request checks", () => {
+  const post = (headers: Record<string, string>, body = "{}") => extract(new Request("http://x/api/extract", { method: "POST", headers, body }));
+  it("refuse another website", async () => {
+    expect((await post({ "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await post({ origin: "https://evil.example", host: "x" })).status).toBe(403);
+  });
+  it("refuse a body that is too large", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    expect((await post({}, "a".repeat(200_001))).status).toBe(413);
+  });
+});

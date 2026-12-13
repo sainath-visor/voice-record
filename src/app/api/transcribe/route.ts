@@ -1,5 +1,6 @@
 import { askGemini, hasKey } from "@/lib/gemini";
-import { tooMany } from "@/lib/limit";
+import { blocked, readLimited } from "@/lib/guard";
+import { LANGUAGES } from "@/lib/languages";
 import { hasAnySttKey, sttProvider } from "@/lib/stt";
 
 // ---------------------------------------------------------------------------
@@ -56,15 +57,21 @@ async function transcribeWhisper(audio: Blob, language: string): Promise<string>
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
-  if (tooMany(req)) return Response.json({ error: "Too many requests. Wait a minute." }, { status: 429 });
+  const no = blocked(req);
+  if (no) return no;
   if (!hasAnySttKey()) return Response.json({ error: "No STT API key configured" }, { status: 501 });
 
-  const form = await req.formData().catch(() => null);
+  // the recording plus room for the form around it
+  const raw = await readLimited(req, 15_100_000);
+  if (!raw) return Response.json({ error: "A recording under 15 MB is required" }, { status: 413 });
+  const form = await raw.formData().catch(() => null);
   const audio = form?.get("audio");
   if (!(audio instanceof Blob) || !audio.size || audio.size > 15_000_000)
     return Response.json({ error: "A recording under 15 MB is required" }, { status: 400 });
 
-  const language = String(form!.get("language") || "en-IN");
+  // only a language the app offers, because it becomes part of the prompt
+  const asked = String(form!.get("language"));
+  const language = LANGUAGES.some((l) => l.ready && l.code === asked) ? asked : "en-IN";
 
   // the chosen service first, then any other with a key, so one outage does not stop the teacher
   const services = [

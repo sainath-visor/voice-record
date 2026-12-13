@@ -77,7 +77,9 @@ export function Sheet({ ask, ai, onClose }: { ask: Ask; ai: boolean; onClose: ()
         {missed && <p className="note-warn">“{missed}” could not be used here. Please try again.</p>}
         <div className="flex gap-2">
           {ask.onDelete && <button type="button" className="btn btn-glass text-red-800" onClick={() => { ask.onDelete!(); onClose(); }}>{ask.deleteLabel ?? "Delete"}</button>}
-          <button className="btn btn-ink flex-1" disabled={!value.trim()}>Save</button>
+          {talk.live || talk.busy
+            ? <button key="finish" type="button" className="btn btn-ink flex-1" disabled={talk.busy || ask.sample !== undefined} onClick={talk.toggle}>{talk.busy ? "Writing it down…" : "Finish recording"}</button>
+            : <button key="save" className="btn btn-ink flex-1" disabled={!value.trim()}>Save</button>}
         </div>
       </form>
     </div>

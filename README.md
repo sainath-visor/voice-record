@@ -18,7 +18,7 @@ Without Docker: `npm ci && npm run dev` (Node 20.19 or newer).
 
 ## How a note works
 
-Tap the mic for a **class update**, or **Start a parent meeting**. Both open one note screen with two tabs: **Transcript** (everything said; a meeting reads like a chat between Teacher and Parent) and **Summary** (organised cards).
+**One mic for everything.** Tap it and talk. While you speak, **Picking up** shows the names, class, subject and marks forming, and whether this is a class update or a parent meeting (tap to change it). After **Done** you see it being understood, then a note screen with two tabs: **Transcript** (everything said; a meeting reads like a chat between Teacher and Parent) and **Summary** (organised cards).
 
 1. Talk, then tap **Done · create summary**. The summary is made only now.
 2. **Edit anything.** Tap **Edit card** to change a student, marks, absence, strengths, areas of improvement and notes. Meeting sections have **Edit**. Each editor shows **What was said**, with **Show in transcript** to highlight it.
@@ -29,9 +29,9 @@ The class is worked out from the students named when it is not said. **Every unf
 
 5. **Save at any time.** You never need every detail. Missing marks are left empty; without a test name it is saved as "Untitled test"; without total marks, marks are saved with no percentage. The only cards held back are ones that could put wrong data on a student (unclear or unknown name, same student twice, impossible mark). Voca tells you which, saves the rest, and keeps those in your draft.
 
-## Demo mode (on by default)
+## Demo mode (off by default)
 
-Demo mode plays **sample voices instead of using your mic**. Only the voice (and the dropped connection) is simulated; organising, filling and saving are the real code. When you tap the mic or **Start a parent meeting**, pick an example:
+Voca listens to your own voice by default. Turn on demo mode in **Settings** to try it without a mic. Demo mode plays **sample voices instead of using your mic**. Only the voice (and the dropped connection) is simulated; organising, filling and saving are the real code. When you tap the mic, pick an example:
 
 | Group | Class update | Parent meeting |
 |---|---|---|
@@ -39,20 +39,20 @@ Demo mode plays **sample voices instead of using your mic**. Only the voice (and
 | Something is missing | No test details · Some marks missing · Unclear students | No next steps agreed · Student never named |
 | Something goes wrong | Connection drops | |
 
-In demo mode, **Continue transcript** plays up to two more stretches of sample lines, and the summary mic plays a sample answer or correction.
+In demo mode, **Continue transcript** plays up to two more stretches of sample lines (after that, your own mic takes over for that note), and the summary mic plays a sample answer or correction.
 
-**To use your own voice:** tap **Use my voice** at the top of the example list. This turns demo mode off; you can turn it on again in Settings.
+**To use your own voice:** tap **Use my voice** at the top of the example list. This turns demo mode off.
 
 ### With your voice
 - **Class update:** "Class 8 section A, Mathematics, out of 25. Rahul scored 18. He is good at algebra but needs to improve geometry. Ananya got 21, very good work. Priya was absent."
-- **Parent meeting:** the browser cannot tell two voices apart, so tap **Teacher** or **Parent** when the speaker changes. You can also switch a line's speaker afterwards.
+- **Parent meeting:** say something like "I met Rahul's mother" and it is read as a meeting. The browser cannot tell two voices apart, so tap **Teacher** or **Parent** when the speaker changes. You can also switch a line's speaker afterwards.
 - If the mic is blocked or unsupported, a typing box appears in the Transcript tab.
 
 ## What it does
 
 | Screen | What is there |
 |---|---|
-| **Home** | Start a class update or parent meeting, continue an unfinished note, students who need help, recent tests |
+| **Home** | A large mic, then two tabs: **Recent activity** (saved tests and parent meetings; tap for the full record) and **Drafts** |
 | **Students** | Student list, who needs help, profiles with saved transcripts, class report, tests |
 | **Settings** | Name and gender (for Ma'am or Sir), language, classes and subjects (including your own), student lists (demo ERP, read aloud, or paste), demo mode, reset |
 
@@ -66,7 +66,7 @@ On the summary mic, say **save** or **undo**. Under a class summary, **How Voca 
 
 ## Optional AI key
 
-Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and restart. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
+Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY`, and restart. Never commit that file. In **Settings → Voice input**, choose the API or the built-in voice-to-text. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 
@@ -109,5 +109,5 @@ The tests cover the parser, name matching, missing-detail inputs, corrections, s
 - Settings, Backup and export: save a copy of all records, restore it, or download marks as a CSV for Excel.
 - The app opens without a network after one visit and can be added to the home screen. Browser speech recognition still needs the internet, so type when offline.
 - On the Students page, ask "how is Rahul doing?", "who needs help?" or "class 8 A average" and Voca reads the answer aloud.
-- If one speech service fails and another has a key, the server tries it. The AI routes allow 30 calls a minute from one address. This is not a login.
+- If one speech service fails and another has a key, the server tries it. The AI routes refuse other websites and allow 30 calls a minute from one address, 120 a minute in total and 2,000 a day (`AI_DAILY_LIMIT`), counted per server. This is not a login, so also set a spending limit with the AI provider.
 

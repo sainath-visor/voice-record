@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
 import { ask, type Answer } from "@/lib/ask";
 import { useStore } from "@/lib/store";
@@ -24,13 +25,13 @@ export function AskVoca() {
     }
   };
   // one question, then the mic closes by itself
-  const speech = useSpeech(data.settings.language, (text) => { speech.stop(); reply(text); }, false);
+  const speech = useSpeech(data.settings.language, (text) => { speech.stop(); reply(text); }, useServerAI().ai);
   return (
     <section className="item space-y-2 p-3">
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); reply(question); }}>
-        <input className="field min-w-0 flex-1" aria-label="Ask about a student or class" placeholder="Ask: how is Rahul doing?" value={speech.interim || question} onChange={(e) => setQuestion(e.target.value)} />
+        <input className="field min-w-0 flex-1" aria-label="Ask about a student or class" placeholder="Ask: how is Rahul doing?" value={speech.busy ? "Writing it down…" : speech.interim || question} onChange={(e) => setQuestion(e.target.value)} />
         <button type="button" className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${speech.listening ? "bg-red-700" : "bg-ink"} text-white`} aria-label={speech.listening ? "Stop listening" : "Ask by voice"}
-          onClick={() => { window.speechSynthesis?.cancel(); speech.toggle(); }}><Icon name="mic" /></button>
+          disabled={speech.busy} onClick={() => { window.speechSynthesis?.cancel(); speech.toggle(); }}><Icon name="mic" /></button>
       </form>
       {speech.error && <p className="note-warn">{speech.error}</p>}
       {answer && !speech.listening && (

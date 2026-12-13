@@ -33,8 +33,9 @@ export function useDemo(onText: (text: string, speaker?: Speaker) => void): Demo
   const play = useCallback(() => {
     const line = queue.current[0];
     if (!line) {
-      // an interrupted stretch ends with a failure; otherwise wait for "Done"
-      if (cutOff.current) { halt(); setError(cutOff.current); cutOff.current = undefined; }
+      // the stretch is over, so the mic reads as paused; an interrupted one also says why
+      halt();
+      if (cutOff.current) { setError(cutOff.current); cutOff.current = undefined; }
       return;
     }
     const words = line.text.split(" ");

@@ -29,7 +29,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (loaded?.version === 1) {
       const settings = upgradeSettings(loaded.settings);
       if (!LANGUAGES.some((l) => l.ready && l.code === settings.language)) settings.language = "en-IN";
-      settings.demo ??= true;
+      // demo used to be on without being asked for, so only a choice made in Settings keeps it on
+      settings.demo = Boolean(settings.demoChosen && settings.demo);
       // unfinished notes from earlier versions are kept; ones with an older shape cannot be reopened
       const { draft: single, ...rest } = loaded as Data & { draft?: Draft | null };
       const drafts = [...(rest.drafts ?? []), ...(single && "turns" in single ? [single] : [])]

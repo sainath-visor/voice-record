@@ -1,13 +1,12 @@
 "use client";
 import { DEMO_FLOWS, DEMO_GROUPS, type DemoGroup } from "@/lib/demo";
-import type { Draft } from "@/lib/types";
 import { Icon } from "../Icon";
+import { KIND_LABEL } from "./PickedUp";
 
 const TONE: Record<DemoGroup, string> = { complete: "bg-lime", gaps: "bg-peach", trouble: "bg-lilac" };
 
 /** Shown when demo mode is on: every example, in plain words, grouped by what happens. */
-export function DemoPicker({ kind, onPick, onOwnVoice, onClose }: { kind: Draft["kind"]; onPick: (id: string) => void; onOwnVoice: () => void; onClose: () => void }) {
-  const flows = DEMO_FLOWS.filter((f) => f.kind === kind);
+export function DemoPicker({ onPick, onOwnVoice, onClose }: { onPick: (id: string) => void; onOwnVoice: () => void; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/30" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="demo-title" onClick={(e) => e.stopPropagation()}
@@ -18,18 +17,21 @@ export function DemoPicker({ kind, onPick, onOwnVoice, onClose }: { kind: Draft[
         </div>
         <div className="no-bar space-y-3 overflow-y-auto px-4 pt-3 pb-6">
           <button type="button" onClick={onOwnVoice} className="btn btn-ink w-full"><Icon name="mic" className="h-4 w-4" />Use my voice</button>
-          <p className="text-center text-xs text-black/55">or hear a sample {kind === "meeting" ? "meeting" : "class update"}</p>
-          {(Object.keys(DEMO_GROUPS) as DemoGroup[]).filter((g) => flows.some((f) => f.group === g)).map((group) => (
-            <section key={group} className="space-y-2">
-              <h3 className="flex items-center gap-2 text-xs font-semibold text-black/55"><span className={`h-2.5 w-2.5 rounded-full ${TONE[group]}`} />{DEMO_GROUPS[group]}</h3>
-              {flows.filter((f) => f.group === group).map((f) => (
-                <button key={f.id} type="button" onClick={() => onPick(f.id)} className="item flex w-full items-center gap-3 px-4 py-3 text-left">
-                  <span className="flex-1"><span className="block text-sm font-semibold">{f.name}</span><span className="block text-xs leading-snug text-black/55">{f.about}</span></span>
-                  <Icon name="arrow" className="h-4 w-4 shrink-0 text-black/40" />
-                </button>
-              ))}
-            </section>
-          ))}
+          <p className="text-center text-xs text-black/55">or hear a sample</p>
+          {(["class", "meeting"] as const).map((kind) => (Object.keys(DEMO_GROUPS) as DemoGroup[]).map((group) => {
+            const flows = DEMO_FLOWS.filter((f) => f.kind === kind && f.group === group);
+            return flows.length > 0 && (
+              <section key={`${kind}-${group}`} className="space-y-2">
+                <h3 className="flex items-center gap-2 text-xs font-semibold text-black/55"><span className={`h-2.5 w-2.5 rounded-full ${TONE[group]}`} />{KIND_LABEL[kind]}: {DEMO_GROUPS[group].toLowerCase()}</h3>
+                {flows.map((f) => (
+                  <button key={f.id} type="button" onClick={() => onPick(f.id)} className="item flex w-full items-center gap-3 px-4 py-3 text-left">
+                    <span className="flex-1"><span className="block text-sm font-semibold">{f.name}</span><span className="block text-xs leading-snug text-black/55">{f.about}</span></span>
+                    <Icon name="arrow" className="h-4 w-4 shrink-0 text-black/40" />
+                  </button>
+                ))}
+              </section>
+            );
+          }))}
         </div>
       </div>
     </div>

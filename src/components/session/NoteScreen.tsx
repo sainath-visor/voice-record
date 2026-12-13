@@ -6,6 +6,8 @@ import { DEMO_FLOWS } from "@/lib/demo";
 import { HowUnderstood } from "./HowUnderstood";
 import { draftRoster, keepSaid, openItems, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
 import { toRow } from "@/lib/nlu";
+import { pickUp, setKind } from "@/lib/nlu/understand";
+import { KIND_LABEL, PickedUpList } from "./PickedUp";
 import { useStore } from "@/lib/store";
 import type { Draft, Speaker } from "@/lib/types";
 import { Icon } from "../Icon";
@@ -47,6 +49,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   const [cardKey, setCardKey] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [talking, setTalking] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const empty = !sourceText(draft);
 
@@ -56,6 +59,9 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   const made = Boolean(draft.organised);
   const roster = draftRoster(draft, data);
   const card = draft.rows.find((r) => r.key === cardKey);
+  // read again on every new word, so names and marks appear while the teacher is still talking
+  const picked = useMemo(() => (recording ? pickUp(draft, data, speech.interim) : null), [recording, draft, data, speech.interim]);
+  const found = Boolean(picked && (picked.details.length || picked.students.length || draft.kindSet || demo || picked.kind === "meeting"));
   /** spoken commands. Saving something incomplete still opens the sheet that says what will happen. */
   function command(said: "save" | "undo") {
     if (said === "undo") {
@@ -64,7 +70,8 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
     } else if (blockers.length) setReply(blockers[0]);
     else trySave();
   }
-  function showSource(next: Highlight) { setHighlight(next); setTab("transcript"); }
+  // leaving the summary would switch its mic off and lose the words
+  function showSource(next: Highlight) { if (talking) return; setHighlight(next); setTab("transcript"); }
 
   // each stage opens at the top of its main tab
   useEffect(() => { setTab(draft.stage === "record" ? "transcript" : "summary"); setReply(""); setChanged(null); setHighlight(null); setConfirming(false); setCardKey(null); requestAnimationFrame(() => scroller.current?.scrollTo({ top: 0 })); }, [draft.stage]);
@@ -92,7 +99,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
         <div className="flex items-center gap-3">
           <button className="grid h-10 w-10 place-items-center rounded-full bg-white/70 shadow-sm" onClick={onClose} aria-label="Close and keep as draft"><Icon name="back" className="h-4 w-4" /></button>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{draft.kind === "meeting" ? "Parent meeting" : "Class update"}</p>
+            <p className="truncate font-semibold">{recording && !found ? "Listening for what this is" : KIND_LABEL[picked?.kind ?? draft.kind]}</p>
             <p className="flex items-center gap-1.5 text-xs text-black/55" aria-live="polite">{recording && speech.listening && <span className="h-2 w-2 animate-pulse rounded-full bg-red-600" />}{status}</p>
           </div>
         </div>
@@ -102,14 +109,14 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
             <button type="button" className="chip !min-h-9 shrink-0 !text-xs" onClick={demo.onChange}>Change</button>
           </div>
         )}
-        <div className="item flex !rounded-full p-1" role="tablist">
+        {!recording && <div className="item flex !rounded-full p-1" role="tablist">
           {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => open(id)} className={`min-h-10 flex-1 rounded-full text-sm font-medium ${tab === id ? "bg-ink text-white" : "text-black/60"}`}>
+            <button key={id} role="tab" aria-selected={tab === id} disabled={talking && tab !== id} onClick={() => open(id)} className={`min-h-10 flex-1 rounded-full text-sm font-medium disabled:opacity-40 ${tab === id ? "bg-ink text-white" : "text-black/60"}`}>
               {label}
               {id === "summary" && items.length > 0 && <span className="ml-1.5 rounded-full bg-amber-300 px-1.5 text-[11px] text-ink">{items.length}</span>}
             </button>
           ))}
-        </div>
+        </div>}
       </header>
 
       <div ref={scroller} className="no-bar min-h-0 flex-1 overflow-y-auto">
@@ -123,6 +130,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
             <VoiceDock draft={draft} ai={ai}
               sample={demo ? relevantSample((items.some((q) => q.kind !== "step") || (items.length && flow?.fill) ? flow?.fill ?? flow?.correct : flow?.correct), draft, data) : undefined}
               onCommand={command}
+              onTalking={setTalking}
               onApply={(next, list) => { setChanged({ before: draft, list }); setReply(""); edit(() => next); }} />
           )}
           {tab === "summary" && !recording && changed && (
@@ -142,17 +150,27 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
             <section className="item p-3"><h3 className="text-xs font-semibold text-black/55">Added on the summary screen</h3>
               {draft.answers.map((a, i) => <p key={i} className="mt-1 text-sm">“{a}”</p>)}</section>
           )}
-          {tab === "summary" && recording && (
-            <div className="item space-y-1 p-6 text-center">
-              <p className="font-semibold">{made ? "Your summary will update" : "Your summary comes next"}</p>
-              <p className="text-sm text-black/60">Tap <b>Done</b> when you finish talking and it will be {made ? "updated with the new words. Your edits are kept." : "created from the transcript."}</p>
-            </div>
+          {picked && (
+            <section className="item space-y-2 p-3" aria-label="What Voca is picking up" aria-live="polite">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Picking up</h2>
+                {!demo && (
+                  <div className="flex gap-1" role="group" aria-label="Kind of note">
+                    {(["class", "meeting"] as const).map((k) => <button key={k} type="button" aria-pressed={picked.kind === k} className={`chip !min-h-8 !px-3 !text-xs ${picked.kind === k ? "chip-on" : ""}`}
+                      onClick={() => edit((d) => ({ ...setKind(d, k), kindSet: true }))}>{KIND_LABEL[k]}</button>)}
+                  </div>
+                )}
+              </div>
+              {picked.details.length || picked.students.length ? <PickedUpList picked={picked} />
+                : <p className="text-xs text-black/55">Names, marks and notes show up here as you talk. No forms, no fixed order.</p>}
+            </section>
           )}
+          {recording && <h2 className="label !mb-0">What you said</h2>}
           {tab === "summary" && !recording && <SummaryTab draft={draft} edit={edit} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
             onGap={() => document.getElementById("voice-dock")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
           {tab === "summary" && !recording && draft.kind === "class" && <HowUnderstood draft={draft} />}
-          {tab === "transcript" && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
-          {tab === "transcript" && micFailed && (
+          {(recording || tab === "transcript") && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
+          {micFailed && (
             <form className="item space-y-2 p-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onType(typed.trim()); setTyped(""); } }}>
               <label><span className="label">{draft.kind === "meeting" ? `Mic not working? Type what the ${speaker.toLowerCase()} said` : "Mic not working? Type it here"}</span>
                 <textarea className="field min-h-14 py-2" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
@@ -190,14 +208,15 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
           </>
         ) : (
           <>
-            {(blockers.length > 0 || incomplete) && (
+            {talking && <p className="text-center text-xs font-medium text-amber-900">Finish talking first: tap the mic above.</p>}
+            {!talking && (blockers.length > 0 || incomplete) && (
               <p className="text-center text-xs font-medium text-amber-900">
                 {blockers[0] ?? (plan!.held.length ? `You can save ${plan!.ready.length} now. ${plan!.held.length} will stay in your draft.` : "You can save now. Missing details are optional.")}
               </p>
             )}
             <div className="flex gap-2">
-              <button className="btn btn-glass" onClick={onResume}><Icon name="mic" className="h-4 w-4" /> Continue transcript</button>
-              <button className="btn btn-ink flex-1" disabled={blockers.length > 0} onClick={trySave}>Save <Icon name="arrow" className="h-4 w-4" /></button>
+              <button className="btn btn-glass" disabled={talking} onClick={onResume}><Icon name="mic" className="h-4 w-4" /> Continue transcript</button>
+              <button className="btn btn-ink flex-1" disabled={talking || blockers.length > 0} onClick={trySave}>Save <Icon name="arrow" className="h-4 w-4" /></button>
             </div>
           </>
         )}

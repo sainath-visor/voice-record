@@ -171,6 +171,11 @@ describe("saving never waits for every detail", () => {
     expect(out.remaining!.rows.map((r) => r.spokenName)).toEqual(["Ananya", "Gurmeet"]);
     expect(out.remaining!.savedIds).toEqual(["S8A09", "S8A01"]);
   });
+  it("never asks again for the marks of a student already saved", () => {
+    const first = ACTIVITIES.assessment.save(data, demo("missing"), "2026-11-27");
+    const more = organise({ ...first.remaining!, transcript: `${first.remaining!.transcript} Rahul is good at algebra.` }, first.data);
+    expect(openItems(more, first.data).filter((q) => q.kind === "marks")).toEqual([]);
+  });
   it("lets the rest join the same test later", () => {
     const first = ACTIVITIES.assessment.save(data, demo("missing"), "2026-11-27");
     const rest = fillByVoice(first.remaining!, first.data, "Ananya Das. Remove Gurmeet.").draft;

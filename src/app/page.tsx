@@ -1,23 +1,24 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
-import { Brand } from "@/components/Brand";
+import { Mark } from "@/components/Brand";
+import { Feed } from "@/components/home/Feed";
 import { Orb } from "@/components/flow/Orb";
 import { Icon } from "@/components/Icon";
 import { Item } from "@/components/Item";
+import { Understanding } from "@/components/session/Understanding";
 import { DemoPicker } from "@/components/session/DemoPicker";
 import { NoteScreen } from "@/components/session/NoteScreen";
-import { TestItem } from "@/components/TestItem";
 import { useDemo } from "@/hooks/useDemo";
+import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES } from "@/lib/activities";
 import { DEMO_FLOWS, demoRounds } from "@/lib/demo";
-import { needsAttention } from "@/lib/insights";
 import { rosterFor } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
 import { draftRoster, newDraft, organise, sourceText } from "@/lib/nlu/dialog";
 import { reconcile } from "@/lib/nlu/reconcile";
+import { type Picked, pickUp, settleKind } from "@/lib/nlu/understand";
 import { useStore } from "@/lib/store";
 import { displayName } from "@/lib/teacher";
 import type { Draft, Speaker } from "@/lib/types";
@@ -29,20 +30,18 @@ export default function Home() {
   const draft = data.drafts.find((d) => d.id === activeId) ?? null;
   // every change to the open note is saved straight into its draft
   const edit = (change: (d: Draft) => Draft) => update((all) => ({ ...all, drafts: all.drafts.map((d) => (d.id === activeId ? { ...change(d), updatedAt: new Date().toISOString() } : d)) }));
-  const [ai, setAi] = useState<boolean | null>(null);
-  const [extract, setExtract] = useState(false);
+  const { ai, extract } = useServerAI();
   const [open, setOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [notice, setNotice] = useState("");
   const [updates, setUpdates] = useState<string[] | null>(null);
   const [saved, setSaved] = useState<{ message: string; ids: string[]; waiting: { id: string; count: number } | null } | null>(null);
   const [speaker, setSpeaker] = useState<Speaker>("Teacher");
-  /** demo mode: which list of examples is being shown */
-  const [picking, setPicking] = useState<Draft["kind"] | null>(null);
+  /** demo mode: the list of examples is open */
+  const [picking, setPicking] = useState(false);
+  /** the moment between Done and the summary */
+  const [understanding, setUnderstanding] = useState<{ words: string; picked: Picked } | null>(null);
   const saving = useRef(false);
-  const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => { fetch("/api/status").then((r) => r.json()).then((s) => { setAi(s.ai); setExtract(Boolean(s.extract)); }).catch(() => setAi(false)); }, []);
 
   // one handler for both voices: the real mic and the demo player
   const addWords = (text: string, who?: Speaker) => edit((d) => {
@@ -55,7 +54,7 @@ export default function Home() {
   });
 
   const demoOn = data.settings.demo;
-  const mic = useSpeech(data.settings.language, (text) => addWords(text), Boolean(ai));
+  const mic = useSpeech(data.settings.language, (text) => addWords(text), ai);
   const demo = useDemo(addWords);
   const demoNote = demoOn && Boolean(draft?.demoFlow);
   const speech = demoNote ? demo : mic;
@@ -76,10 +75,10 @@ export default function Home() {
     return true;
   }
 
-  /** In demo mode the teacher first picks an example; otherwise recording starts at once. */
-  function choose(kind: Draft["kind"]) {
-    if (demoOn) setPicking(kind);
-    else begin(kind);
+  /** One mic for everything. In demo mode the teacher first picks an example; otherwise recording starts at once. */
+  function talk() {
+    if (demoOn) setPicking(true);
+    else begin("class");
   }
 
   function reset() {
@@ -93,6 +92,7 @@ export default function Home() {
   function begin(kind: Draft["kind"], demoFlow?: string, replacing?: string) {
     reset();
     demo.cancel();
+    mic.cancel();
     const fresh: Draft = { ...newDraft(kind), demoFlow };
     update((all) => ({ ...all, drafts: [...all.drafts.filter((d) => d.id !== replacing), fresh] }));
     setActiveId(fresh.id);
@@ -106,22 +106,22 @@ export default function Home() {
     const kind = DEMO_FLOWS.find((f) => f.id === id)!.kind;
     // "Change" during a demo recording swaps that sample note for another
     const replacing = open && draft?.demoFlow ? draft.id : undefined;
-    setPicking(null);
+    setPicking(false);
     begin(kind, id, replacing);
   }
 
   /** leaves demo mode for good and starts listening, inside the same tap so the browser allows the mic */
   function ownVoice() {
-    const kind = picking!;
     const replacing = open && draft?.demoFlow ? draft.id : undefined;
-    setPicking(null);
+    setPicking(false);
     update((all) => ({ ...all, settings: { ...all.settings, demo: false } }));
-    begin(kind, undefined, replacing);
+    begin("class", undefined, replacing);
   }
 
   function reopen(id: string) {
     reset();
-    demo.cancel();
+    // the same note keeps what was still playing or being written down
+    if (id !== activeId) { demo.cancel(); mic.cancel(); }
     setActiveId(id);
     setOpen(true);
   }
@@ -129,17 +129,14 @@ export default function Home() {
   function resume() {
     if (!draft) return;
     setNotice("");
-    if (demoNote) {
-      const flow = DEMO_FLOWS.find((f) => f.id === draft.demoFlow)!;
-      if (!demo.pending() && !demoRounds(flow)[draft.demoRound]) {
-        setNotice("All the sample lines for this example have played. Turn off Demo mode in Settings to talk in your own voice.");
-        return;
-      }
-    }
     setUpdates(null);
     if (draft.stage === "review") edit((d) => ({ ...d, stage: "record" }));
-    if (demoNote) playDemo(draft);
-    else mic.start();
+    if (!demoNote) { mic.start(); return; }
+    if (playDemo(draft)) return;
+    // no sample lines left: this note carries on with the teacher's own voice
+    edit((d) => ({ ...d, demoFlow: undefined }));
+    if (mic.mode === "none") setNotice("The sample lines are finished. Type the rest below, or open Voca in Chrome to speak.");
+    else { setNotice("The sample lines are finished, so your own mic is on now."); mic.start(); }
   }
 
   // "Done" waits for the last words to arrive before organising them
@@ -156,22 +153,28 @@ export default function Home() {
 
   async function finish() {
     if (!draft || !sourceText(draft)) { setNotice("Nothing is recorded yet. Tap the mic and try again."); return; }
-    let result = organise(draft, data);
+    // first work out what kind of note these words are
+    const note = settleKind(draft);
+    let result = organise(note, data);
+    const shown = new Promise((r) => setTimeout(r, 1800));
+    if (!draft.organised) setUnderstanding({ words: sourceText(draft), picked: pickUp(note, data) });
     if (extract && !demoNote) {
       // richer reading when a key is set; the built-in result stays if it fails
       setFinishing(true);
       try {
         const res = await fetch("/api/extract", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(35000),
-          body: JSON.stringify({ transcript: sourceText(draft), activity: result.activity, names: rosterFor(data.students, result.context).map((s) => s.name), subjects: data.settings.subjects }) });
+          body: JSON.stringify({ transcript: sourceText(note), activity: result.activity, names: rosterFor(data.students, result.context).map((s) => s.name), subjects: data.settings.subjects }) });
         if (!res.ok) throw new Error();
         const read = await res.json();
         // after "Continue transcript" the teacher may have edited, so nothing is replaced
         if (draft.organised) { /* keep the built-in result */ }
-        else if (draft.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
+        else if (note.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
         else if (read.heard.length) result = reconcile(result, read, draftRoster({ ...result, context: { ...read.context, ...result.context } }, data));
       } catch { setNotice("The online check did not respond. Your summary was still made, so please look it over."); }
       setFinishing(false);
     }
+    if (!draft.organised) await shown;
+    setUnderstanding(null);
     // after "Continue transcript", say what the new words changed
     setUpdates(draft.organised ? describeChanges(draft, result, data) : null);
     setNotice("");
@@ -199,10 +202,17 @@ export default function Home() {
 
   function close(fromBack = false) {
     // leaving keeps the note as a draft; a note with nothing in it is not worth keeping
-    if (demoNote) demo.flush();
-    else mic.cancel();
+    // the phone's back button closes an open sheet first, not the whole note
+    if (fromBack === true) {
+      const sheet = [...document.querySelectorAll<HTMLButtonElement>('[aria-modal="true"] button[aria-label^="Close"]')].pop();
+      if (sheet) { sheet.click(); window.history.pushState({ ...window.history.state, vocaNote: true }, ""); return; }
+    }
+    // words still on their way are kept; sample lines not yet heard are not added
+    const coming = !demoNote && (mic.listening || mic.busy);
+    if (demoNote) demo.stop();
+    else mic.stop();
     const leaving = activeId;
-    update((all) => ({ ...all, drafts: all.drafts.filter((d) => d.id !== leaving || sourceText(d)) }));
+    update((all) => ({ ...all, drafts: all.drafts.filter((d) => d.id !== leaving || coming || sourceText(d)) }));
     setOpen(false);
     setFinishing(false);
     if (fromBack !== true) leaveHistory();
@@ -220,10 +230,10 @@ export default function Home() {
   /** drop the extra history entry when the note is closed from the screen itself */
   const leaveHistory = () => { if (window.history.state?.vocaNote) window.history.back(); };
 
-  const picker = picking && <DemoPicker kind={picking} onPick={pickFlow} onOwnVoice={ownVoice} onClose={() => setPicking(null)} />;
+  const picker = picking && <DemoPicker onPick={pickFlow} onOwnVoice={ownVoice} onClose={() => setPicking(false)} />;
 
-  if (open && draft) return <><NoteScreen draft={draft} edit={edit} ai={Boolean(ai)} speech={speech} speaker={speaker}
-    setSpeaker={setSpeaker} demo={demoNote ? { flowId: draft.demoFlow!, onChange: () => { demo.stop(); setPicking(draft.kind); } } : undefined} finishing={finishing} notice={notice} updates={updates} onType={(text) => addWords(text)} onDone={done} onResume={resume} onClose={close} onSave={save} />{picker}</>;
+  if (open && draft) return <><NoteScreen draft={draft} edit={edit} ai={ai} speech={speech} speaker={speaker}
+    setSpeaker={setSpeaker} demo={demoNote ? { flowId: draft.demoFlow!, onChange: () => { demo.stop(); setPicking(true); } } : undefined} finishing={finishing} notice={notice} updates={updates} onType={(text) => addWords(text)} onDone={done} onResume={resume} onClose={close} onSave={save} />{understanding && <Understanding {...understanding} />}{picker}</>;
 
   if (saved) return (
     <div className="space-y-4 text-center">
@@ -244,64 +254,19 @@ export default function Home() {
   );
 
   const drafts = data.drafts.filter((d) => sourceText(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const draftTitle = (d: Draft) => {
-    const names = d.rows.length ? d.rows.map((r) => data.students.find((s) => s.id === r.match.studentId)?.name.split(" ")[0] ?? r.spokenName).filter(Boolean) : [];
-    const what = d.kind === "meeting" ? "Parent meeting" : "Class update";
-    return names.length ? `${what} · ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` : `${what} · ${sourceText(d).slice(0, 32)}…`;
-  };
-  const attention = needsAttention(data, data.students.filter((s) => data.settings.classes.includes(`${s.className}-${s.section}`)));
-  const latest = [...data.assessments].sort((a, b) => b.date.localeCompare(a.date)).filter((a) => data.settings.classes.includes(`${a.className}-${a.section}`)).slice(0, 3);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {picker}
-      <Brand />
-      <div className="text-center">
-        <p className="text-sm text-black/60">Namaste, {displayName(data.settings)}</p>
-        <h1 className="h1 mt-1">Record a class update</h1>
-      </div>
-      <Orb live={false} busy={ai === null} onClick={() => choose("class")} />
-      <div className="text-center">
-        <p className="font-semibold">Tap to start talking</p>
-        <p className="mx-auto mt-1 max-w-xs text-sm text-black/60">Say test marks and notes about your students, in English or Hindi.</p>
-      </div>
-      <button type="button" onClick={() => choose("meeting")} disabled={ai === null} className="item flex w-full items-center gap-3 p-3 text-left">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl rounded-br-md bg-ink text-white"><Icon name="people" /></span>
-        <span className="flex-1"><span className="block font-semibold">Start a parent meeting</span><span className="text-xs text-black/55">Records you and the parent as you talk</span></span>
-        <Icon name="arrow" className="h-4 w-4" />
-      </button>
-
-      {drafts.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="h2">Drafts ({drafts.length})</h2>
-          {drafts.slice(0, showAll ? undefined : 3).map((d) => (
-            <div key={d.id} className="flex items-stretch gap-1.5">
-            <button type="button" onClick={() => reopen(d.id)} className="item flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left">
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{draftTitle(d)}</span>
-                <span className="block text-xs text-black/55">{d.stage === "review" ? "Summary ready to check" : "Recording paused"} · {new Date(d.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span></span>
-              <Icon name="arrow" className="h-4 w-4 shrink-0 text-black/40" />
-            </button>
-            <button type="button" className="item grid w-11 shrink-0 place-items-center" aria-label={`Delete draft ${draftTitle(d)}`}
-              onClick={() => { if (confirm("Delete this draft? Saved records stay.")) update((all) => ({ ...all, drafts: all.drafts.filter((x) => x.id !== d.id) })); }}><Icon name="close" className="h-4 w-4 text-black/50" /></button>
-            </div>
-          ))}
-          {drafts.length > 3 && <button type="button" className="min-h-9 text-sm font-medium underline" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${drafts.length}`}</button>}
-        </section>
-      )}
-
-      {attention.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between"><h2 className="h2">Need help</h2><Link href="/students?view=help&class=all" className="inline-flex min-h-10 items-center text-sm font-medium underline">See all {attention.length}</Link></div>
-          {attention.slice(0, 3).map(({ student, reasons }) => (
-            <Item key={student.id} href={`/students/${student.id}`} lead={<Avatar name={student.name} size="h-9 w-9 text-xs" />} title={student.name}
-              sub={`Class ${student.className} ${student.section} · low marks in ${reasons.length} subject${reasons.length > 1 ? "s" : ""}`} />
-          ))}
-        </section>
-      )}
-      <section className="space-y-2">
-        <h2 className="h2">Recent tests</h2>
-        {latest.map((a) => <TestItem key={a.id} test={a} />)}
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2" role="img" aria-label="Voca"><Mark className="h-9 w-9" /><span className="text-2xl font-semibold tracking-[-0.055em]" aria-hidden>voca</span></div>
+        <p className="truncate text-sm text-black/55">Namaste, {displayName(data.settings)}</p>
+      </header>
+      <section aria-label="Talk" className="flex h-[50dvh] min-h-72 flex-col items-center justify-center gap-3">
+        <Orb size="hero" live={false} busy={ai === null} onClick={talk} />
+        <h1 className="h1">Tap and talk</h1>
       </section>
+      <Feed drafts={drafts} onOpenDraft={reopen} />
     </div>
   );
 }

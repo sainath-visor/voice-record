@@ -49,6 +49,8 @@ export interface Draft {
   /** students already saved from this note; the rest are still waiting */
   savedIds: string[];
   kind: "class" | "meeting";
+  /** the teacher said which kind this is, so it is not worked out from the words */
+  kindSet?: boolean;
   activity: ActivityId;
   stage: "record" | "review";
   /** class updates: everything said */
@@ -70,7 +72,12 @@ export interface Draft {
 /** The saved source behind records, so the original words are never lost. */
 export interface Session { id: string; date: string; kind: Draft["kind"]; title: string; transcript: string; general: string[]; studentIds: string[] }
 
-export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; language: string; demo: boolean }
+export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; language: string; demo: boolean;
+  /** demo mode was picked in Settings */
+  demoChosen?: boolean;
+ 
+  /** which engine writes down speech. Unset means Gemini when the server has a key. */
+  voice?: "builtin" | "gemini" }
 
 export interface Data {
   version: number; settings: Settings; students: Student[]; assessments: Assessment[];

@@ -186,7 +186,8 @@ export function openItems(d: Draft, data: Data): Question[] {
     if (impossible || mismatch)
       items.push({ id: `fix-${r.key}`, kind: "marks", rowKey: r.key, options: opts("Skip"),
         question: mismatch ? `${name}: you said out of ${r.maxMarks}, but this test is out of ${total}` : `${name}: ${r.marks} is more than ${total}` });
-    else if (r.marks === null && marked)
+    // a student already saved from this note has nothing missing
+    else if (r.marks === null && marked && !d.savedIds.includes(r.match.studentId ?? ""))
       items.push({ id: `marks-${r.key}`, kind: "marks", rowKey: r.key, question: `Marks for ${name}${max ? ` (out of ${max})` : ""}`, options: opts("Absent", "Skip") });
   }
   return items;

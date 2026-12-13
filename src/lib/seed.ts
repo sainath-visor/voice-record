@@ -67,7 +67,7 @@ export function seedData(): Data {
 
   return {
     version: 1,
-    settings: { teacher: "Anita", gender: "female", classes: ["8-A", "8-B", "7-A"], subjects: ["Mathematics", "Science"], language: "en-IN", demo: true },
+    settings: { teacher: "Anita", gender: "female", classes: ["8-A", "8-B", "7-A"], subjects: ["Mathematics", "Science"], language: "en-IN", demo: false },
     students, assessments, records, meetings, sessions: [], drafts: [],
   };
 }

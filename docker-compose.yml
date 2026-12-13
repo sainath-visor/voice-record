@@ -7,6 +7,7 @@ services:
       # Optional. The app starts and works without any of these.
       # STT provider: gemini | deepgram | whisper (default: browser Web Speech API)
       STT_PROVIDER: ${STT_PROVIDER:-}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}

@@ -94,7 +94,9 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
         </div>
         <div className="flex gap-2 px-4 pt-1 pb-5">
           {draft.kind === "class" && <button type="button" className="btn btn-glass text-red-800" onClick={() => { if (confirm(`Remove ${name} from this summary?`)) { onRemove(); onClose(); } }}>Remove</button>}
-          <button className="btn btn-ink flex-1" disabled={tooHigh}>Save card</button>
+          {talk.live || talk.busy
+            ? <button key="finish" type="button" className="btn btn-ink flex-1" disabled={talk.busy || demo} onClick={talk.toggle}>{talk.busy ? "Writing it down…" : "Finish recording"}</button>
+            : <button key="save" className="btn btn-ink flex-1" disabled={tooHigh}>Save card</button>}
         </div>
       </form>
     </div>

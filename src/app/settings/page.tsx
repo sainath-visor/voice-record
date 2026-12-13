@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Orb } from "@/components/flow/Orb";
 import { Brand } from "@/components/Brand";
 import { Item } from "@/components/Item";
+import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
 import { LANGUAGES } from "@/lib/languages";
 import { similarity } from "@/lib/nlu/match";
@@ -27,10 +28,13 @@ export default function SettingsPage() {
   const [dictated, setDictated] = useState("");
   const [preview, setPreview] = useState<string[] | null>(null);
   const [status, setStatus] = useState("");
+  const { server, ai } = useServerAI();
+  const gemini = s.voice !== "builtin";
+  const engine = server?.sttProvider === "deepgram" ? "Deepgram" : server?.sttProvider === "whisper" ? "Whisper" : "Gemini";
   const current = target || s.classes[0] || "8-A";
   const [className, section] = current.split("-");
   const existing = data.students.filter((x) => x.className === className && x.section === section);
-  const speech = useSpeech(s.language, (text) => setDictated((t) => (t ? `${t}\n${text}` : text)), false);
+  const speech = useSpeech(s.language, (text) => setDictated((t) => (t ? `${t}\n${text}` : text)), ai);
   const already = (name: string) => existing.some((e) => e.name.toLowerCase() === name.toLowerCase());
   const lookalike = (name: string) => existing.find((e) => !already(name) && similarity(e.name, name) >= 0.9);
 
@@ -73,6 +77,15 @@ export default function SettingsPage() {
         </Item>
         <Item title="Language you speak" sub={LANGUAGES.find((l) => l.code === s.language)?.label}>
           <select className="field" aria-label="Language you speak" value={s.language} onChange={(e) => set({ language: e.target.value })}>{LANGUAGES.map((l) => <option key={l.code} value={l.code} disabled={!l.ready}>{l.label}</option>)}</select>
+        </Item>
+        <Item title="Voice input" sub={!gemini ? "Built-in voice-to-text" : server && !server.ai ? "No API key on the server, so built-in is used" : `${engine} API`} right={<b>{ai ? "API" : "Built-in"}</b>}>
+          <div className="flex gap-2" role="group" aria-label="Voice input">
+            {([["gemini", `${engine} API`], ["builtin", "Built-in"]] as const).map(([value, label]) => <button key={value} className={`chip flex-1 ${gemini === (value === "gemini") ? "chip-on" : ""}`} aria-pressed={gemini === (value === "gemini")} onClick={() => { speech.stop(); set({ voice: value }); }}>{label}</button>)}
+          </div>
+          <p className="mt-2 text-sm">{gemini
+            ? `Your recording, the words and the class names are sent to ${engine} to be written down and sorted.`
+            : "Your browser writes down the words. Voca sends nothing to an AI service. Some browsers, such as Chrome, use their own online service for this."}</p>
+          {s.demo && <p className="note-warn mt-2">Demo mode is on, so sample words play instead of the mic. Turn it off below to use your voice.</p>}
         </Item>
       </section>
 
@@ -137,7 +150,7 @@ export default function SettingsPage() {
         <h2 className="h2">App data</h2>
         <Item title="Demo mode" sub={s.demo ? "On: sample words play instead of the mic" : "Off: your voice is used"} right={<b>{s.demo ? "On" : "Off"}</b>}>
           <div className="flex gap-2" role="group" aria-label="Demo mode">
-            {([[true, "On (sample words)"], [false, "Off (use my voice)"]] as const).map(([value, label]) => <button key={label} className={`chip flex-1 ${s.demo === value ? "chip-on" : ""}`} aria-pressed={s.demo === value} onClick={() => set({ demo: value })}>{label}</button>)}
+            {([[true, "On (sample words)"], [false, "Off (use my voice)"]] as const).map(([value, label]) => <button key={label} className={`chip flex-1 ${s.demo === value ? "chip-on" : ""}`} aria-pressed={s.demo === value} onClick={() => set({ demo: value, demoChosen: true })}>{label}</button>)}
           </div>
         </Item>
         {data.drafts.length > 0 && (

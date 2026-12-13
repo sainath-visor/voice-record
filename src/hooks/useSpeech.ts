@@ -28,6 +28,11 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
   const rec = useRef<any>(null);
   const media = useRef<MediaRecorder | null>(null);
   const handler = useRef(onText);
+  /** moves on when a recording is thrown away, so a late transcript is ignored */
+  const generation = useRef(0);
+  /** the last recording the server could not read, so nothing has to be said again */
+  const failed = useRef<Blob | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
   handler.current = onText;
 
   useEffect(() => {
@@ -64,6 +69,12 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       if (m.state === "recording") m.stop();
       media.current = null;
     }
+    // nothing from this note may show up, or be retried, on the next one
+    generation.current++;
+    failed.current = null;
+    setCanRetry(false);
+    setBusy(false);
+    setError("");
     setListening(false);
     setInterim("");
   }, []);
@@ -103,11 +114,8 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
     r.start();
   }, [language]);
 
-  /** the last recording the server could not read, so nothing has to be said again */
-  const failed = useRef<Blob | null>(null);
-  const [canRetry, setCanRetry] = useState(false);
-
   const send = useCallback(async (audio: Blob) => {
+    const mine = generation.current;
     setBusy(true);
     setError("");
     try {
@@ -116,17 +124,19 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       body.append("language", language);
       const res = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(45000) });
       const json = await res.json();
+      if (mine !== generation.current) return;
       if (!res.ok) throw new Error(json.error);
       failed.current = null;
       setCanRetry(false);
       if (json.text) handler.current(json.text);
       else setError("Nothing was heard. Please try again.");
     } catch {
+      if (mine !== generation.current) return;
       failed.current = audio;
       setCanRetry(true);
       setError("That recording could not be written down. It is saved, so you can try again or say it once more.");
       if (recogniser()) setMode("browser");
-    } finally { setBusy(false); }
+    } finally { if (mine === generation.current) setBusy(false); }
   }, [language]);
   const retry = useCallback(() => { if (failed.current) send(failed.current); }, [send]);
 
