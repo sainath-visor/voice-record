@@ -75,7 +75,7 @@ On the summary mic, say **save** or **undo**. Under a class summary, **How Voca 
 
 ## Optional AI key
 
-Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. There is no switch in the app: the server decides. With a key, audio is transcribed by Gemini (class names are sent for spelling), and Gemini is asked to read only the notes the built-in reader is unsure about and parent meetings. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
+Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. There is no switch in the app: the server decides. With a key, audio is transcribed by `gemini-3.5-flash-lite` with minimal thinking (class names are sent for spelling), and the built-in reader picks out the fields. Parent meetings and notes the built-in reader is unsure about are also read by `gemini-3.1-flash-lite` with low thinking. If that fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 

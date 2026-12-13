@@ -42,6 +42,26 @@ describe("AI routes", () => {
   });
 });
 
+describe("cost settings", () => {
+  it("writes down speech on the pinned model with minimal thinking", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
+    const spy = reply("Rahul got 18");
+    vi.stubGlobal("fetch", spy);
+    const { askGemini } = await import("@/lib/gemini");
+    await askGemini([{ text: "hi" }]);
+    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.5-flash-lite:generateContent");
+    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "minimal" });
+  });
+  it("reads fields on the cheaper text model with low thinking", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-key"); vi.stubEnv("GEMINI_LIVE", "true");
+    const spy = reply("{}");
+    vi.stubGlobal("fetch", spy);
+    await call({ transcript: "Rahul 18" });
+    expect(spy.mock.calls[0][0]).toContain("/models/gemini-3.1-flash-lite:generateContent");
+    expect(JSON.parse(spy.mock.calls[0][1].body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+  });
+});
+
 describe("request checks", () => {
   const post = (headers: Record<string, string>, body = "{}") => extract(new Request("http://x/api/extract", { method: "POST", headers, body }));
   it("refuse another website", async () => {
