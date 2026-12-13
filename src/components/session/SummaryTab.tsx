@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { answerItem, draftRoster, openItems, sourceText } from "@/lib/nlu/dialog";
+import { answerItem, draftRoster, fixName, mergeSame, openItems, sourceText, type Question } from "@/lib/nlu/dialog";
 import { parseContext } from "@/lib/nlu/context";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
 import { maxFor, rowIssues } from "@/lib/nlu/review";
@@ -14,6 +14,7 @@ import { rankClasses, rankSubjects, suggestTitles } from "@/lib/suggest";
 import type { Draft, MeetingFields, Row } from "@/lib/types";
 import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
+import { StudentFields } from "./PickedUp";
 import { MeetingSummary } from "./MeetingSummary";
 import type { Ask } from "./Sheet";
 
@@ -25,13 +26,13 @@ interface Props {
   onCard: (rowKey: string) => void;
   /** show where some summary lines came from */
   onShow: (lines: string[]) => void;
-  /** take the teacher to the voice panel at the top, where gaps are filled */
-  onGap: () => void;
+  /** open the choices for one missing item */
+  onGap: (question: Question) => void;
   demo: boolean;
 }
 
-type ListKey = "strengths" | "improvements" | "observations";
-const SECTIONS: [ListKey, string, string][] = [["strengths", "Strengths", "bg-lime/55"], ["improvements", "Needs to improve", "bg-lilac/55"], ["observations", "Notes", "bg-white/80"]];
+type ListKey = "strengths" | "improvements" | "steps" | "observations";
+const SECTIONS: [ListKey, string, string][] = [["strengths", "Done well", "bg-lime/55"], ["improvements", "Not done well", "bg-lilac/55"], ["steps", "How to improve", "bg-peach/55"], ["observations", "Notes", "bg-white/80"]];
 const gap = "rounded-xl border border-dashed border-amber-500 bg-amber-50 text-amber-900";
 
 /** The organised view: every detail sits in its card, and every gap can be tapped. */
@@ -76,11 +77,24 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
     });
   }
 
+  /** an empty card for a child the mic missed */
+  function addCard() {
+    ask({
+      title: "Which student?", pickFrom: roster, sample: demo ? "Priya Nair" : undefined,
+      onSubmit: (v) => {
+        const name = v.replace(/[.]+$/, "").trim();
+        if (name) edit((d) => ({ ...d, rows: [...d.rows, toRow({ spokenName: name, marks: null, maxMarks: null, absent: false, strengths: [], improvements: [], observations: [], notes: [] }, roster)] }));
+        return Boolean(name);
+      },
+    });
+  }
+
   /** takes a chosen name back off the card and asks again */
   const askAgain = (r: Row) => setRow(r.key, { picked: false, match: { status: "check", studentId: null, candidates: r.match.candidates } });
 
   function changeStudent(r: Row) {
-    if (items.some((q) => q.rowKey === r.key && q.kind === "who")) return onGap();
+    const open = items.find((q) => q.rowKey === r.key && q.kind === "who");
+    if (open) return onGap(open);
     pickAnyone(r);
   }
 
@@ -204,7 +218,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             const duplicate = rowIssues(r, draft.rows, c).find((i) => i.text.includes("twice"));
             const label = s?.name ?? (r.spokenName || "Name not heard");
             const fresh = added.find((x) => x.rowKey === r.key && x.id === s?.id);
-            const empty = SECTIONS.every(([key]) => !r[key].length);
+            const empty = SECTIONS.every(([key]) => !r[key]?.length);
             return (
               <article key={r.key} className={`item space-y-2 p-3 ${mine.length ? "!border-amber-400" : ""}`}>
                 <div className="flex items-center gap-3">
@@ -216,12 +230,17 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     {s && <button type="button" onClick={() => (r.picked ? askAgain(r) : pickAnyone(r))} className="min-h-7 text-left text-xs text-black/55 underline">
                       {!r.picked ? "Change student" : r.spokenName ? `Heard “${r.spokenName}” · Change` : "Name not heard · Change"}</button>}
                   </div>
-                  <button type="button" onClick={() => (mine.some((q) => q.kind === "marks") ? onGap() : onCard(r.key))} aria-label={`Marks for ${label}`}
+                  <button type="button" onClick={() => { const q = mine.find((x) => x.kind === "marks"); if (q) onGap(q); else onCard(r.key); }} aria-label={`Marks for ${label}`}
                     className={`min-h-12 min-w-16 rounded-xl px-2 text-center ${problem || (!r.absent && r.marks === null && mine.some((q) => q.kind === "marks")) ? gap : "border border-black/5 bg-white/80"}`}>
                     <span className="text-lg font-bold">{r.absent ? "Ab" : r.marks ?? "–"}</span>
                     {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
                   </button>
                 </div>
+                {isNew(r) && draft.rows.some((x) => x.key !== r.key && student(x)) && (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Merge cards">
+                    {draft.rows.filter((x) => x.key !== r.key && student(x)).map((x) => <button type="button" key={x.key} className="chip chip-on !min-h-9 !text-xs" onClick={() => edit((d) => fixName(d, data, r.spokenName, student(x)!.name))}>Same as {student(x)!.name} · merge</button>)}
+                  </div>
+                )}
                 {who && (
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label={who.question}>
                     {who.options.filter((o) => o.value !== "remove").map((o) => (
@@ -264,17 +283,22 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     <button type="button" className="min-h-8 font-semibold underline" onClick={() => setRow(r.key, { ...r.was, was: undefined })}>Undo</button></p>
                 )}
                 {problem && <p className="text-xs font-medium text-amber-800">{problem.question}</p>}
-                {duplicate && <p className="note-block">{duplicate.text} <button type="button" className="font-semibold underline" onClick={() => remove(r)}>Remove this card</button></p>}
+                {duplicate && <p className="note-block">{duplicate.text} <button type="button" className="font-semibold underline" onClick={() => edit((d) => mergeSame(d, data, r.key))}>Merge the two cards</button></p>}
                 {r.notes.map((n) => <p key={n} className="text-xs text-amber-800">{n}</p>)}
-                {SECTIONS.map(([key, title, tone]) => r[key].length > 0 && (
+                {/* the three questions are always shown, so a gap is as visible as an answer */}
+                {SECTIONS.map(([key, title, tone]) => (key !== "observations" || r[key].length > 0) && (
                   <button type="button" key={key} onClick={() => onCard(r.key)} className="flex w-full items-start gap-2 text-left">
                     <span className="w-20 shrink-0 pt-1.5 text-[11px] leading-tight text-black/50">{title}</span>
-                    <span className="flex flex-1 flex-wrap gap-1">{r[key].map((text, i) => <span key={`${text}-${i}`} className={`rounded-xl px-2.5 py-1.5 text-xs font-medium ${tone}`}>{text}</span>)}</span>
+                    <span className="flex flex-1 flex-wrap gap-1">{(r[key] ?? []).map((text, i) => <span key={`${text}-${i}`} className={`rounded-xl px-2.5 py-1.5 text-xs font-medium ${tone}`}>{text}</span>)}{!r[key]?.length && <span className="pt-1.5 text-xs text-black/35">Not said · tap to add</span>}</span>
                   </button>
                 ))}
                 <button type="button" onClick={() => onCard(r.key)} aria-label={`Edit card for ${label}`} className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white/70 text-xs font-semibold">
                   <Icon name="mic" className="h-3.5 w-3.5" />{empty ? "Add feedback" : "Add or edit"}
                 </button>
+                <div className="flex justify-center gap-5 text-xs">
+                  <button type="button" className="min-h-8 underline" onClick={() => pickAnyone(r)}>Change name</button>
+                  <button type="button" className="min-h-8 text-red-800 underline" onClick={() => remove(r)}>Remove card</button>
+                </div>
               </article>
             );
           })}
@@ -282,7 +306,13 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             <p className="item flex items-center justify-between px-3 py-1 text-sm" role="status">Removed {removed.row.spokenName || "the card with no name"}
               <button type="button" className="min-h-9 font-semibold underline" onClick={restore}>Undo</button></p>
           )}
-          {!draft.rows.length && <p className="item p-3 text-sm text-black/55">No student was named. Continue the transcript, for example “Rahul got 18”.</p>}
+          {!draft.rows.length && (
+            <section className="item space-y-2 p-3">
+              <p className="text-sm text-black/55">No student was caught. Add one here, or continue the transcript, for example “Rahul got 18”.</p>
+              <StudentFields />
+            </section>
+          )}
+          <button type="button" className="btn btn-glass w-full" onClick={addCard}>+ Add a student</button>
         </>
       ) : (
         <>
@@ -301,7 +331,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             <section className="item px-4 py-1"><MeetingSummary meeting={draft.meeting} onEdit={editSection} /></section>
           ) : <p className="item p-3 text-sm text-black/55">Nothing to summarise yet. Continue the transcript, or add a line below.</p>}
               {items.filter((q) => q.kind === "step").map((q) => (
-                <button type="button" key={q.id} onClick={onGap} className={`block w-full px-3 py-2.5 text-left ${gap}`}><span className="block text-sm font-semibold">+ {q.question}</span><span className="text-xs">Not discussed. Say it in the panel at the top, or skip it there.</span></button>
+                <button type="button" key={q.id} onClick={() => onGap(q)} className={`block w-full px-3 py-2.5 text-left ${gap}`}><span className="block text-sm font-semibold">+ {q.question}</span><span className="text-xs">Not discussed. Tap to say it, pick one or skip.</span></button>
               ))}
               <button type="button" className="chip" onClick={() => ask({ title: "Add to which part?", options: (Object.keys(MEETING_LABELS) as (keyof MeetingFields)[]).map((k) => ({ label: MEETING_LABELS[k], value: k })), onSubmit: (k) => { if (!(k in MEETING_LABELS)) return false; setTimeout(() => addLine(k as keyof MeetingFields)); return true; } })}>+ Add a line</button>
         </>

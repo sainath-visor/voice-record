@@ -17,8 +17,8 @@ export function describeChanges(before: Draft, after: Draft, data: Data): string
     if (r.match.studentId && r.match.studentId !== old.match.studentId && old.match.status !== "confident") out.push(`${old.spokenName || "Student"} is ${name(r)}`);
     if (r.absent && !old.absent) out.push(`${name(r)}: absent`);
     else if (r.marks !== old.marks && r.marks !== null) out.push(`${name(r)}: ${r.marks} marks`);
-    for (const key of ["strengths", "improvements", "observations"] as const)
-      for (const line of r[key]) if (!old[key].includes(line)) out.push(`${name(r)}: ${line}`);
+    for (const key of ["strengths", "improvements", "steps", "observations"] as const)
+      for (const line of r[key] ?? []) if (!old[key]?.includes(line)) out.push(`${name(r)}: ${line}`);
   }
   for (const key of Object.keys(MEETING_LABELS) as (keyof typeof MEETING_LABELS)[])
     for (const line of after.meeting[key]) if (!before.meeting[key].includes(line)) out.push(`${MEETING_LABELS[key]}: ${line}`);

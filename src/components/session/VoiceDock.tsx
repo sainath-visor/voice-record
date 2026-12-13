@@ -14,6 +14,8 @@ interface Props {
   sample?: string;
   onApply: (next: Draft, changes: string[]) => void;
   onCommand: (command: "save" | "undo") => void;
+  /** tapping an item opens its choices */
+  onOpen: (question: Question) => void;
   /** true while words are being recorded or written down, so nothing is saved without them */
   onTalking: (talking: boolean) => void;
 }
@@ -33,12 +35,10 @@ function hint(q: Question, d: Draft, roster: ReturnType<typeof draftRoster>): st
  * Sits at the top of the summary: what is missing, and a mic to say it all in one go.
  * Tapping a choice also works, and typing is there for when talking is not possible.
  */
-export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: Props) {
+export function VoiceDock({ draft, ai, sample, onApply, onCommand, onOpen, onTalking }: Props) {
   const { data } = useStore();
   // voice comes first; tapping and typing are opened only when asked for
   const [typing, setTyping] = useState(false);
-  // choices are on show from the start: one tap is enough
-  const [choosing, setChoosing] = useState(true);
   const [typed, setTyped] = useState("");
   const [missed, setMissed] = useState("");
   const open = useMemo(() => openItems(draft, data), [draft, data]);
@@ -84,12 +84,13 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: 
             // class choices read "8 A"; long lists stay in the card editors
             const chips = (q.kind === "slot" ? q.options.slice(0, 6) : q.options).map((o) => ({ ...o, label: q.slot === "class" ? o.label.replace(/^Class | section/g, "") : o.label }));
             return (
-              <li key={q.id} className={`rounded-2xl px-2.5 py-1.5 ${heard ? "bg-lime/50" : "bg-white/80"} ${choosing ? "w-full" : ""}`}>
-                <p className="flex items-center gap-1.5 text-xs font-medium">
+              <li key={q.id} className={`rounded-2xl px-2.5 py-1.5 ${heard ? "bg-lime/50" : "bg-white/80"} w-full`}>
+                <button type="button" disabled={talk.live || talk.busy} onClick={() => onOpen(q)} className="flex min-h-8 w-full items-center gap-1.5 text-left text-xs font-medium">
                   <span className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full ${heard ? "bg-ink text-white" : "border-2 border-dashed border-amber-500"}`}>{heard && <Icon name="check" className="h-2.5 w-2.5" />}</span>
                   <span>{q.question}{q.kind === "step" && <span className="font-normal text-black/45"> (optional)</span>}</span>
-                </p>
-                {choosing && !heard && !talk.live && chips.length > 0 && (
+                  <span className="ml-auto shrink-0 font-semibold underline">{q.kind === "who" ? "Choose" : "Open"}</span>
+                </button>
+                {!heard && !talk.live && chips.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">{chips.map((o, i) => <button type="button" key={o.value} className={`chip !min-h-8 !px-3 !text-xs ${q.kind === "slot" && i === 0 ? "chip-on" : ""}`} onClick={() => tap(q, o.value)}>{o.label}</button>)}</div>
                 )}
               </li>
@@ -107,7 +108,6 @@ export function VoiceDock({ draft, ai, sample, onApply, onCommand, onTalking }: 
         </form>
       )}
       <div className="mt-1 flex justify-center gap-5 text-xs text-black/50">
-        {open.length > 0 && <button type="button" className="min-h-8 underline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? "Hide choices" : "Show choices"}</button>}
         {!typing && <button type="button" className="min-h-8 underline" onClick={() => setTyping(true)}>Type instead</button>}
       </div>
     </section>

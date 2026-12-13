@@ -14,7 +14,7 @@ interface Props {
   onSave: (row: Row, said: string[]) => void; onRemove: () => void; onShow: (name: string) => void; onClose: () => void;
 }
 
-const FIELDS = [["strengths", "Strengths", "bg-lime/55"], ["improvements", "Needs to improve", "bg-lilac/55"], ["observations", "Notes", "bg-white/80"]] as const;
+const FIELDS = [["strengths", "Done well", "bg-lime/55"], ["improvements", "Not done well", "bg-lilac/55"], ["steps", "How to improve", "bg-peach/55"], ["observations", "Notes", "bg-white/80"]] as const;
 const lines = (text: string) => text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
 
 /** One student's card. The teacher just talks about the child; typing is the backup. */
@@ -22,7 +22,7 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
   const { data } = useStore();
   const [card, setCard] = useState<Row>(row);
   const [typing, setTyping] = useState(false);
-  const [text, setText] = useState({ strengths: "", improvements: "", observations: "" });
+  const [text, setText] = useState({ strengths: "", improvements: "", steps: "", observations: "" });
   const [spoken, setSpoken] = useState<string[]>([]);
   const max = maxFor(card, draft.context);
   const name = roster.find((s) => s.id === card.match.studentId)?.name ?? card.spokenName;
@@ -37,7 +37,7 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
     if (typing) setText(asText(next));
     setSpoken((s) => [...s, `${first}: ${words}`]);
   });
-  const asText = (r: Row) => ({ strengths: r.strengths.join("\n"), improvements: r.improvements.join("\n"), observations: r.observations.join("\n") });
+  const asText = (r: Row) => ({ strengths: r.strengths.join("\n"), improvements: r.improvements.join("\n"), observations: r.observations.join("\n"), steps: (r.steps ?? []).join("\n") });
   const type = (key: keyof typeof text, value: string) => { setText({ ...text, [key]: value }); setCard({ ...card, [key]: lines(value) }); };
 
   return (
@@ -54,7 +54,7 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
             <p className="flex items-baseline justify-between text-sm"><span className="text-black/55">Marks</span><span className="text-lg font-bold">{card.absent ? "Absent" : card.marks ?? "Not given"}{!card.absent && card.marks !== null && max ? <span className="text-xs text-black/45">/{max}</span> : null}</span></p>
             {FIELDS.map(([key, label, tone]) => (
               <div key={key} className="flex items-start gap-2"><span className="w-20 shrink-0 pt-1 text-[11px] leading-tight text-black/50">{label}</span>
-                <span className="flex flex-1 flex-wrap gap-1">{card[key].map((t, i) => <span key={`${t}-${i}`} className={`rounded-xl px-2.5 py-1 text-xs font-medium ${tone}`}>{t}</span>)}{!card[key].length && <span className="pt-1 text-xs text-black/35">Missing</span>}</span></div>
+                <span className="flex flex-1 flex-wrap gap-1">{(card[key] ?? []).map((t, i) => <span key={`${t}-${i}`} className={`rounded-xl px-2.5 py-1 text-xs font-medium ${tone}`}>{t}</span>)}{!card[key]?.length && <span className="pt-1 text-xs text-black/35">Missing</span>}</span></div>
             ))}
           </section>
 

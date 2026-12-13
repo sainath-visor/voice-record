@@ -33,8 +33,8 @@ export default function StudentProfile() {
   const meetings = data.meetings.filter((m) => m.studentId === id).reverse();
   const latest = [...points].reverse().find((p) => p.percent !== null);
   const overall = average(points.flatMap((p) => p.percent ?? []));
-  const feedback = (pick: "strengths" | "improvements" | "observations") =>
-    [...new Map([...newest].flatMap((p) => p.record[pick].map((text) => [text.toLowerCase(), { text, from: `${p.subject}, ${p.title}` }] as const))).values()];
+  const feedback = (pick: "strengths" | "improvements" | "steps" | "observations") =>
+    [...new Map([...newest].flatMap((p) => (p.record[pick] ?? []).map((text) => [text.toLowerCase(), { text, from: `${p.subject}, ${p.title}` }] as const))).values()];
   const mentions = (name: string, topic: string) => points.filter((p) => p.subject === name && [...p.record.improvements, ...p.record.strengths].flatMap(topicsIn).includes(topic));
 
   return (
@@ -80,7 +80,7 @@ export default function StudentProfile() {
 
       <section className="space-y-2">
         <h2 className="h2">Teacher notes</h2>
-        {([["strengths", "Strengths", "bg-lime"], ["improvements", "Needs to improve", "bg-lilac"], ["observations", "Other notes", "bg-peach"]] as const).map(([key, title, tone]) => (
+        {([["strengths", "Done well", "bg-lime"], ["improvements", "Not done well", "bg-lilac"], ["steps", "How to improve", "bg-peach"], ["observations", "Other notes", "bg-white"]] as const).map(([key, title, tone]) => (
           <Item key={key} lead={<span className={`h-3 w-3 shrink-0 rounded-full ${tone}`} />} title={title} right={<b>{feedback(key).length}</b>}>
             {feedback(key).map((x) => <Line key={x.text} left={<>{x.text}<span className="block text-xs text-black/55">{x.from}</span></>} />)}
             {!feedback(key).length && <p>Nothing noted yet.</p>}
@@ -121,7 +121,7 @@ export default function StudentProfile() {
       <section className="space-y-2">
         <h2 className="h2">Past tests</h2>
         {newest.map((p) => {
-          const notes = [...p.record.strengths, ...p.record.improvements, ...p.record.observations];
+          const notes = [...p.record.strengths, ...p.record.improvements, ...(p.record.steps ?? []), ...p.record.observations];
           return (
             <Item key={p.recordId} title={`${p.subject} · ${p.title}`} sub={day(p.date)} right={<b>{score(p)}</b>}>
               {notes.length ? notes.map((n) => <Line key={n} left={n} />) : <p>No notes for this test.</p>}

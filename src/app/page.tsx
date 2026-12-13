@@ -13,7 +13,7 @@ import { NoteScreen } from "@/components/session/NoteScreen";
 import { useDemo } from "@/hooks/useDemo";
 import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
-import { ACTIVITIES, savePlan } from "@/lib/activities";
+import { ACTIVITIES } from "@/lib/activities";
 import { DEMO_FLOWS, demoRounds } from "@/lib/demo";
 import { rosterFor } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
@@ -161,10 +161,8 @@ export default function Home() {
     let result = organise(note, data);
     const shown = new Promise((r) => setTimeout(r, 1800));
     if (!draft.organised) setUnderstanding({ words: sourceText(draft), picked: pickUp(note, data) });
-    // only the hard ones: a meeting, or a note the built-in reader could not finish on its own
-    const hard = note.kind === "meeting" || !result.rows.length || savePlan(result).held.length > 0
-      || result.rows.some((r) => !r.absent && r.marks === null) || result.general.some((g) => g.startsWith("Not added"));
-    if (extract && !demoNote && hard) {
+    // with AI on, every note is checked: it sorts the feedback far better than the rules do
+    if (extract && !demoNote) {
       // richer reading when a key is set; the built-in result stays if it fails
       setFinishing(true);
       try {
@@ -172,8 +170,12 @@ export default function Home() {
           body: JSON.stringify({ transcript: sourceText(note), activity: result.activity, names: rosterFor(data.students, result.context).map((s) => s.name), subjects: data.settings.subjects }) });
         if (!res.ok) throw new Error();
         const read = await res.json();
-        // after "Continue transcript" the teacher may have edited, so nothing is replaced
-        if (draft.organised) { /* keep the built-in result */ }
+        if (draft.organised) {
+          // after "Continue transcript" the teacher may have edited, so only new cards are sorted
+          const old = new Set(draft.rows.map((r) => r.match.studentId ?? r.spokenName));
+          const checked = reconcile(result, read, draftRoster(result, data));
+          if (note.kind !== "meeting") result = { ...result, rows: result.rows.map((r) => (old.has(r.match.studentId ?? r.spokenName) ? r : checked.rows.find((x) => x.key === r.key) ?? r)) };
+        }
         else if (note.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
         else if (read.heard.length) result = reconcile(result, read, draftRoster({ ...result, context: { ...read.context, ...result.context } }, data));
       } catch { setNotice("The online check did not respond. Your summary was still made, so please look it over."); }
@@ -194,7 +196,7 @@ export default function Home() {
     saving.current = true; // a spoken "save" and a tap must not both write
     const clean = (list: string[]) => list.map((x) => x.trim()).filter(Boolean);
     const tidy: Draft = { ...draft, context: { ...draft.context, title: draft.context.title?.trim() },
-      rows: draft.rows.map((r) => ({ ...r, strengths: clean(r.strengths), improvements: clean(r.improvements), observations: clean(r.observations) })),
+      rows: draft.rows.map((r) => ({ ...r, strengths: clean(r.strengths), improvements: clean(r.improvements), observations: clean(r.observations), steps: clean(r.steps ?? []) })),
       meeting: Object.fromEntries(Object.entries(draft.meeting).map(([k, v]) => [k, clean(v)])) as unknown as Draft["meeting"] };
     const result = activity.save(data, tidy, new Date().toLocaleDateString("en-CA"));
     // cards that could not be saved safely stay behind as this draft

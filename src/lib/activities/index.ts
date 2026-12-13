@@ -115,7 +115,7 @@ const assessment: Activity = {
       const incoming = rows.map((r) => {
         const old = records.find((x) => x.assessmentId === target.id && x.studentId === r.match.studentId);
         return { id: old?.id ?? uid("R"), assessmentId: target.id, studentId: r.match.studentId!, marks: r.absent ? null : r.marks ?? old?.marks ?? null, absent: r.absent,
-          strengths: merge(old?.strengths, r.strengths), improvements: merge(old?.improvements, r.improvements), observations: merge(old?.observations, r.observations) };
+          strengths: merge(old?.strengths, r.strengths), improvements: merge(old?.improvements, r.improvements), observations: merge(old?.observations, r.observations), steps: merge(old?.steps, r.steps ?? []) };
       });
       records = [...records.filter((x) => !(x.assessmentId === target.id && ids.includes(x.studentId))), ...incoming];
     }

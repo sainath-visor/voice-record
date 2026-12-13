@@ -1,3 +1,5 @@
+import { withUsualTotal } from "../defaults";
+import type { Context } from "../types";
 // The step between talking and records: what kind of note is this, and what has been picked up so far.
 // One mic takes everything, so the teacher never chooses a form first.
 import type { Data, Draft, Turn } from "../types";
@@ -35,7 +37,8 @@ export function settleKind(d: Draft): Draft {
   return d.kind === "class" && !d.kindSet && !d.demoFlow && !d.organised && detectKind(d.transcript) === "meeting" ? setKind(d, "meeting") : d;
 }
 
-export interface Picked { kind: Draft["kind"]; details: string[]; students: { name: string; detail: string }[] }
+export interface Picked { kind: Draft["kind"]; details: string[]; context: Context; students: PickedStudent[] }
+export interface PickedStudent { /** as the mic wrote it, used to put it right */ spoken: string; name: string; detail: string; unknown: boolean; score: string; done: string[]; notDone: string[]; how: string[] }
 
 /** What the built-in reader makes of the words so far. Same code as the real summary, so it never promises more. */
 export function pickUp(d: Draft, data: Data, extra = ""): Picked {
@@ -44,19 +47,25 @@ export function pickUp(d: Draft, data: Data, extra = ""): Picked {
     ? { ...d, turns: [...d.turns, { speaker: "Teacher", text: more }] }
     : { ...d, transcript: `${d.transcript} ${more}`.trim() };
   const settled = settleKind(heard);
-  if (!sourceText(settled)) return { kind: settled.kind, details: [], students: [] };
+  if (!sourceText(settled)) return { kind: settled.kind, context: withUsualTotal({ ...d.chosen }, data.choices), details: [], students: [] };
   const r = organise(settled, data);
   const c = r.context;
   const points = Object.values(r.meeting).flat().length;
   return {
     kind: r.kind,
+    context: c,
     details: r.kind === "meeting"
       ? (points ? [`${points} point${points > 1 ? "s" : ""} noted`] : [])
       : [c.className && `Class ${c.className}${c.section ?? ""}`, c.subject, c.title, c.maxMarks && `Out of ${c.maxMarks}`].filter((x): x is string => Boolean(x)),
     students: r.rows.filter((row) => row.spokenName || row.match.studentId).map((row) => {
       const s = data.students.find((x) => x.id === row.match.studentId);
-      const feedback = row.strengths.length + row.improvements.length + row.observations.length;
+      const feedback = row.strengths.length + row.improvements.length + row.observations.length + (row.steps?.length ?? 0);
+      const max = row.maxMarks ?? c.maxMarks;
       return {
+        unknown: !s,
+        spoken: row.spokenName,
+        score: row.absent ? "Absent" : row.marks === null ? "" : max ? `${row.marks}/${max}` : String(row.marks),
+        done: row.strengths, notDone: row.improvements, how: row.steps ?? [],
         name: s ? s.name.split(" ")[0] : `${row.spokenName}?`,
         detail: [row.absent ? "absent" : row.marks, feedback ? `${feedback} note${feedback > 1 ? "s" : ""}` : ""].filter((x) => x !== null && x !== "").join(" · "),
       };

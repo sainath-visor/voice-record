@@ -11,7 +11,7 @@ const cell = (v: string | number) => {
 export function marksCsv(data: Data): string {
   const rows = data.records.flatMap((r) => {
     const s = data.students.find((x) => x.id === r.studentId), a = data.assessments.find((x) => x.id === r.assessmentId);
-    return s && a ? [[`${a.className} ${a.section}`, s.rollNo, s.name, a.subject, a.title, a.date, r.absent ? "Absent" : r.marks ?? "", a.maxMarks || "", r.strengths.join("; "), r.improvements.join("; "), r.observations.join("; ")]] : [];
+    return s && a ? [[`${a.className} ${a.section}`, s.rollNo, s.name, a.subject, a.title, a.date, r.absent ? "Absent" : r.marks ?? "", a.maxMarks || "", r.strengths.join("; "), r.improvements.join("; "), r.observations.join("; "), (r.steps ?? []).join("; ")]] : [];
   });
-  return [["Class", "Roll", "Student", "Subject", "Test", "Date", "Marks", "Out of", "Strengths", "Needs to improve", "Notes"], ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+  return [["Class", "Roll", "Student", "Subject", "Test", "Date", "Marks", "Out of", "Done well", "Not done well", "Notes", "How to improve"], ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
 }

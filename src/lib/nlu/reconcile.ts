@@ -1,5 +1,5 @@
-// The built-in reader stays in charge. The AI is a second listener: it may fill in feedback,
-// but a mark the two do not agree on is never chosen for the teacher.
+// Each does what it is better at. The AI sorts the words into feedback; the built-in reader
+// stays in charge of names and marks, and a mark the two disagree on is never chosen for the teacher.
 import type { Context, Draft, HeardStudent, Row, Student } from "../types";
 import { toRow } from "./index";
 
@@ -11,10 +11,11 @@ export function reconcile(draft: Draft, ai: { context: Context; heard: HeardStud
     const other = theirs.find((r) => (row.match.studentId && r.match.studentId === row.match.studentId) || r.spokenName.toLowerCase() === row.spokenName.toLowerCase());
     // the AI heard other students but gave this one no mark: it may have been taken back
     if (!other) return ai.heard.length && row.marks !== null ? { ...row, check: row.check ?? "Please check this student's mark." } : row;
-    const next: Row = { ...row,
-      strengths: row.strengths.length ? row.strengths : other.strengths,
-      improvements: row.improvements.length ? row.improvements : other.improvements,
-      observations: row.observations.length || row.strengths.length || row.improvements.length ? row.observations : other.observations };
+    // taken as a whole, so one point cannot show up twice under two headings
+    const sorted = [other.strengths, other.improvements, other.observations, other.steps ?? []].some((l) => l.length);
+    const next: Row = sorted
+      ? { ...row, strengths: other.strengths, improvements: other.improvements, observations: other.observations, steps: other.steps ?? [] }
+      : { ...row };
     if (row.absent !== other.absent) next.notes = [...row.notes, `This student may have been ${other.absent ? "absent" : "present"}. Please check.`];
     else if (!row.absent && other.marks !== null && other.marks !== row.marks) next.conflict = { rules: row.marks, ai: other.marks };
     return next;

@@ -21,6 +21,6 @@ describe("one mic works out the kind of note", () => {
   it("shows names and marks while words are still arriving", () => {
     const picked = pickUp(note("Class 8 A maths."), data, "Rahul got 18");
     expect(picked.details).toContain("Class 8A");
-    expect(picked.students).toEqual([{ name: "Rahul", detail: "18" }]);
+    expect(picked.students).toMatchObject([{ name: "Rahul", detail: "18", score: "18" }]);
   });
 });

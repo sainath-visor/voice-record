@@ -10,11 +10,13 @@ export function parentUpdate(data: Data, student: Student): string | null {
   const last = points.find((p) => p.percent !== null);
   const newest = (key: "strengths" | "improvements") => points.find((p) => p.record[key].length)?.record[key][0];
   const good = newest("strengths"), work = newest("improvements");
+  const next = points.find((p) => p.record.steps?.length)?.record.steps![0];
   if (!last && !good && !work) return null;
   return [
     `Update on ${student.name}, class ${student.className} ${student.section}.`,
     last && `${last.subject}, ${last.title}: ${last.marks} out of ${last.max}.`,
     good && `Doing well: ${good.replace(/\.+$/, "")}.`,
     work && `To work on: ${work.replace(/\.+$/, "")}.`,
+    next && `How to improve: ${next.replace(/\.+$/, "")}.`,
   ].filter(Boolean).join("\n");
 }

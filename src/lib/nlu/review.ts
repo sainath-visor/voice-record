@@ -44,6 +44,8 @@ export function correctRow(row: Row, utterance: string): Row {
     strengths: merge(row.strengths, heard.strengths),
     improvements: merge(row.improvements, heard.improvements),
     observations: merge(row.observations, heard.observations),
+    // left off a card with none, so an unchanged card compares as unchanged
+    ...((row.steps || heard.steps) && { steps: merge(row.steps ?? [], heard.steps ?? []) }),
     notes: gotMarks ? [] : row.notes,
     check: gotMarks || heard.absent ? undefined : row.check,
     conflict: gotMarks || heard.absent ? undefined : row.conflict,

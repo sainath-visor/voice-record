@@ -41,7 +41,7 @@ export function topicPatterns(points: Point[]) {
         if (weak) { e.count++; e.lastWeak = i; } else e.lastStrong = i;
         seen.set(topic, e);
       });
-      mark(p.record.improvements, true);
+      mark([...p.record.improvements, ...(p.record.steps ?? [])], true);
       mark(p.record.strengths, false);
       // "has improved in fractions" counts as progress on fractions
     });
@@ -69,7 +69,7 @@ export function commonDifficulties(data: Data, students: Student[]) {
   const counts = new Map<string, { topic: string; subject: string; students: Set<string> }>();
   for (const s of students) {
     for (const p of history(data, s.id)) {
-      for (const topic of p.record.improvements.flatMap(topicsIn)) {
+      for (const topic of [...p.record.improvements, ...(p.record.steps ?? [])].flatMap(topicsIn)) {
         const key = `${p.subject}:${topic}`;
         const e = counts.get(key) ?? { topic, subject: p.subject, students: new Set<string>() };
         e.students.add(s.id);
@@ -94,5 +94,5 @@ export function testTrend(points: Point[]) {
 }
 
 export function studentsWithDifficulty(data: Data, students: Student[], subject: string, topic: string) {
-  return students.filter((s) => history(data, s.id).some((p) => p.subject === subject && p.record.improvements.flatMap(topicsIn).includes(topic)));
+  return students.filter((s) => history(data, s.id).some((p) => p.subject === subject && [...p.record.improvements, ...(p.record.steps ?? [])].flatMap(topicsIn).includes(topic)));
 }

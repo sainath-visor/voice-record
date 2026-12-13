@@ -20,12 +20,13 @@ export const STOP = new Set(("a an the and but also he she they his her their hi
 
 // capitalised words that open a sentence but are not a child
 const NOT_NAME = new Set(("attendance behaviour behavior discipline notebook classwork project answers calculation drawing sports music art nothing something everything most many few half boys girls children kids " +
+  "improvement improvements strength strengths weakness performance what done not his her practice " +
   "good morning afternoon evening thank thanks please however but finally first second last next everybody overall participation handwriting homework").split(" "));
 export const couldBeName = (word: string) => /^[A-Z][a-z]{2,}$/.test(word) && !STOP.has(word.toLowerCase()) && !NOT_NAME.has(word.toLowerCase());
 
 /** The child named in passing, as in "I met Arya's mother", whether or not they are on a list. */
 export function introducedName(text: string): string | undefined {
-  const patterns = [/\b([A-Z][a-z]+)'s\s+(?:mother|father|parents?|mum|mom|dad|mummy|papa|guardian)\b/g, /\b(?:[Mm]other|[Ff]ather|[Pp]arents?|[Gg]uardian)\s+of\s+([A-Z][a-z]+)/g, /\b(?:met|about|regarding|named|called|[Nn]ame is)\s+([A-Z][a-z]+)/g];
+  const patterns = [/\b([A-Z][a-z]+)'s\s+(?:mother|father|parents?|mum|mom|dad|mummy|papa|guardian)\b/g, /\b(?:[Mm]other|[Ff]ather|[Pp]arents?|[Gg]uardian)\s+of\s+([A-Z][a-z]+)/g, /\b(?:met|about|regarding|named|called|[Nn]ame is|[Ss]tudent)\s+([A-Z][a-z]+)/g];
   return patterns.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])).find(couldBeName);
 }
 
@@ -58,6 +59,10 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
       const fuzzySurname = !STOP.has(nl) && /^[A-Z]/.test(next.word) && [...surnames].some((s) => similarity(s, nl) >= 0.9);
       if (surnames.has(nl) || fuzzySurname) { name = `${word} ${next.word}`; end = next.end; hasSurname = true; }
     }
+    // "for student Arya the score is 26": calling someone a student is enough to open a card
+    const named = !exact && couldBeName(word) && /\b[Ss]tudent(?:'s)?\s+(?:(?:name\s+is|named|called)\s+)?$/.test(text.slice(0, start));
+    // "the bus got", "the storage 26": a word after "the" is a thing, not a child
+    if (!exact && !hasSurname && /\b(?:the|a|an)\s+$/i.test(text.slice(0, start))) continue;
     // "better than Priya", "helps Priya": spoken about, not the student being marked
     if (/\b(?:than|helps?|helping|like|beats?|from)\s+$/i.test(text.slice(0, start)) || /^\s+se\s+(?:better|accha|achha|zyada|kam)\b/i.test(text.slice(end))) continue;
     // a first name with a surname nobody has, such as "Rahul Verma", is asked about as one name
@@ -72,7 +77,7 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
     // Unknown names are still captured (and flagged) when speech clearly introduces a student.
     // "Arya is good at algebra": a new name opening a sentence, followed by something said about them
     const about = !exact && !skip.has(lower) && couldBeName(word) && startsSentence && /^\s+(?:is|was|has|did|does|needs|can|should)\b/i.test(text.slice(end));
-    if (!(exact || triggered || fuzzy || about || (hasSurname && startsSentence))) continue;
+    if (!(exact || triggered || fuzzy || named || about || (hasSurname && startsSentence))) continue;
     mentions.push({ name, start, end });
     if (hasSurname) i++;
   }

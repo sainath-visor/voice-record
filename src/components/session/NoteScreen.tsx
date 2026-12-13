@@ -4,17 +4,20 @@ import { useSpeech } from "@/hooks/useSpeech";
 import { ACTIVITIES, savePlan } from "@/lib/activities";
 import { DEMO_FLOWS } from "@/lib/demo";
 import { SaidAndFilled } from "./SaidAndFilled";
-import { draftRoster, keepSaid, openItems, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
+import { draftRoster, fixName, keepSaid, openItems, type Question, regenerate, relevantSample, sourceText } from "@/lib/nlu/dialog";
 import { toRow } from "@/lib/nlu";
+import { describeChanges } from "@/lib/nlu/changes";
 import { pickUp, setKind } from "@/lib/nlu/understand";
-import { KIND_LABEL, PickedUpList } from "./PickedUp";
+import { KIND_LABEL, PickedUpList, StudentFields } from "./PickedUp";
 import { useStore } from "@/lib/store";
 import type { Draft, Speaker } from "@/lib/types";
 import { Icon } from "../Icon";
 import { Orb } from "../flow/Orb";
 import { CardEditor } from "./CardEditor";
 import { SaveSheet } from "./SaveSheet";
+import { TestDetails } from "./TestDetails";
 import { Sheet, type Ask } from "./Sheet";
+import { questionAsk } from "./questionAsk";
 import { SummaryTab } from "./SummaryTab";
 import { TranscriptTab, type Highlight } from "./TranscriptTab";
 import { VoiceDock } from "./VoiceDock";
@@ -62,6 +65,10 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
   // read again on every new word, so names and marks appear while the teacher is still talking
   const picked = useMemo(() => (recording ? pickUp(draft, data, speech.interim) : null), [recording, draft, data, speech.interim]);
   const found = Boolean(picked && (picked.details.length || picked.students.length || draft.kindSet || demo || picked.kind === "meeting"));
+  /** a tap on anything missing goes straight to its choices */
+  const openQuestion = (q: Question) => setAsk(questionAsk(q, draft, data, (next) => { setChanged({ before: draft, list: describeChanges(draft, next, data) }); setReply(""); edit(() => next); }, Boolean(demo)));
+  const putRight = (from: string, to: string) => edit((d) => fixName(d, data, from, to));
+  const changeName = (from: string) => { speech.stop(); setAsk({ title: `Who is “${from}”?`, pickFrom: draftRoster({ ...draft, context: {} }, data), onSubmit: (v) => { putRight(from, v.replace(/[.]+$/, "")); return true; } }); };
   /** spoken commands. Saving something incomplete still opens the sheet that says what will happen. */
   function command(said: "save" | "undo") {
     if (said === "undo") {
@@ -130,6 +137,7 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
             <VoiceDock draft={draft} ai={ai}
               sample={demo ? relevantSample((items.some((q) => q.kind !== "step") || (items.length && flow?.fill) ? flow?.fill ?? flow?.correct : flow?.correct), draft, data) : undefined}
               onCommand={command}
+              onOpen={openQuestion}
               onTalking={setTalking}
               onApply={(next, list) => { setChanged({ before: draft, list }); setReply(""); edit(() => next); }} />
           )}
@@ -161,13 +169,23 @@ export function NoteScreen({ draft, edit, ai, speech, speaker, setSpeaker, demo,
                   </div>
                 )}
               </div>
-              {picked.details.length || picked.students.length ? <PickedUpList picked={picked} />
+              {picked.kind === "class" && <TestDetails context={picked.context} data={data} onChoose={(change) => edit((d) => ({ ...d, chosen: { ...d.chosen, ...change } }))} />}
+              {picked.students.length || (picked.kind === "meeting" && picked.details.length) ? <PickedUpList picked={picked} onChange={changeName} onFix={putRight} />
                 : <p className="text-xs text-black/55">Names, marks and notes show up here as you talk. No forms, no fixed order.</p>}
+              {/* the shape of what will be filled, before any name is heard */}
+              {picked.kind === "class" && !picked.students.length && <StudentFields />}
             </section>
           )}
+          {recording && Object.keys(draft.fixes ?? {}).length > 0 && (
+            <ul className="space-y-1">{Object.entries(draft.fixes!).map(([from, to]) => (
+              <li key={from} className="flex items-center justify-between rounded-2xl bg-lime/45 px-3 py-1 text-sm" role="status">{to ? `“${from}” is now ${to}` : `Removed “${from}”`}
+                <button type="button" className="min-h-9 text-xs font-semibold underline" onClick={() => edit((d) => { const fixes = { ...d.fixes }; delete fixes[from]; return { ...d, fixes }; })}>Undo</button></li>
+            ))}</ul>
+          )}
+          {recording && picked && picked.students.length > 0 && <p className="text-xs text-black/55">Wrong name? Tap it above, or say “merge {picked.students.find((s) => s.unknown)?.name.replace(/\?$/, "") ?? "Priya"} with Rahul”.</p>}
           {recording && <h2 className="label !mb-0">What you said</h2>}
           {tab === "summary" && !recording && <SummaryTab draft={draft} edit={edit} ask={setAsk} onCard={setCardKey} onShow={(l) => showSource({ lines: l })} demo={Boolean(demo)}
-            onGap={() => document.getElementById("voice-dock")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
+            onGap={openQuestion} />}
           {tab === "summary" && !recording && draft.kind === "class" && <SaidAndFilled draft={draft} />}
           {(recording || tab === "transcript") && <TranscriptTab draft={draft} live={recording} interim={speech.interim} speaker={speech.speaker ?? speaker} roster={roster} highlight={highlight} clearHighlight={() => setHighlight(null)} edit={edit} ask={setAsk} />}
           {micFailed && (

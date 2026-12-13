@@ -8,7 +8,16 @@ import { romanise } from "./hindi";
 import { parseMeeting } from "./ptm";
 import { findSegments } from "./segment";
 
-export const normalise = (text: string) => romanise(wordsToDigits(text)).replace(/\s+/g, " ").trim();
+// what speech recognition commonly writes for classroom phrases
+const MISHEARD: [RegExp, string][] = [
+  [/\b(has |have |he |she )(?:code|cord|court|scar)(?= \d)/gi, "$1scored"],
+  [/\byes (?:code|cord|court|scar)(?= \d)/gi, "scored"],
+  [/\byes (?=to (?:practi[cs]e|improve|work|revise|focus|read)\b|done\b)/gi, "he has "],
+  [/\bunit term\b/gi, "unit test"],
+  [/\bout of\s*[.,]\s*(?=\d)/gi, "out of "],
+];
+
+export const normalise = (text: string) => MISHEARD.reduce((t, [re, to]) => t.replace(re, to), romanise(wordsToDigits(text)).replace(/\s+/g, " ")).trim();
 
 export function detectActivity(text: string): ActivityId {
   const t = normalise(text);

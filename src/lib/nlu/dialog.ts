@@ -4,11 +4,12 @@ import type { Context, Data, Draft, HeardStudent, Row, Student, Turn } from "../
 import { parseContext } from "./context";
 import { isClassRemark } from "./prepare";
 import { ACTION, FOLLOW_UP, formatTurns, parseConversation } from "./conversation";
-import { extractStudent } from "./extract";
+import { extractStudent, isFeedback } from "./extract";
 import { applyAnswer, fillKnown, type Slot } from "./followups";
 import { fillFullMarks, normalise, parseTranscript, rosterFor, toRow } from "./index";
 import { matchName, ROLL_NAME, similarity } from "./match";
 import { emptyMeeting } from "./ptm";
+import { readFixes, type Fixes } from "./fixes";
 import { applyCorrection, correctRow, maxFor } from "./review";
 import { findSegments, introducedName } from "./segment";
 import { withUsualTotal } from "../defaults";
@@ -79,7 +80,7 @@ function generalNotes(text: string, roster: Student[], subjects: string[]): stri
   // said after a student's name, it is still about the class
   const later = normalise(text).slice(header.length).split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) => isClassRemark(s, roster));
   return union(later, header.split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) =>
-    s.split(/\s+/).length >= 4 && !/\b(?:about|by|with|to|for|of|from|sirf|sirph)$/i.test(s) && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s)));
+    s.split(/\s+/).length >= 4 && !/\b(?:about|by|with|to|for|of|from|sirf|sirph|student|name is)$/i.test(s) && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s)));
 }
 
 const union = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.some((y) => y.toLowerCase() === x.toLowerCase()))];
@@ -99,9 +100,36 @@ function mergeRows(rows: Row[], heard: HeardStudent[], roster: Student[]): Row[]
     const changed = differs && h.corrected ? [`Two marks were said (${r.marks}, then ${h.marks}). Using ${h.marks}.`] : [];
     out[at] = { ...r, conflict, check: h.check ?? (h.marks !== null || h.absent ? undefined : r.check),
       marks: conflict ? r.marks : h.marks ?? r.marks, maxMarks: h.maxMarks ?? r.maxMarks, absent: h.absent || (h.marks === null && r.absent),
-      strengths: union(r.strengths, h.strengths), improvements: union(r.improvements, h.improvements), observations: union(r.observations, h.observations), notes: union(r.notes.filter((n) => !changed.length || !n.startsWith("Two marks")), [...h.notes, ...changed]) };
+      strengths: union(r.strengths, h.strengths), improvements: union(r.improvements, h.improvements), observations: union(r.observations, h.observations), steps: union(r.steps ?? [], h.steps ?? []), notes: union(r.notes.filter((n) => !changed.length || !n.startsWith("Two marks")), [...h.notes, ...changed]) };
   }
   return out;
+}
+
+/** Renames, merges or drops the cards the teacher has put right. */
+export function applyFixes(rows: Row[], fixes: Fixes, roster: Student[]): Row[] {
+  return Object.entries(fixes).reduce((list, [from, to]) => {
+    const wrong = list.filter((r) => r.spokenName.toLowerCase() === from);
+    if (!wrong.length || to.toLowerCase() === from) return list;
+    const rest = list.filter((r) => !wrong.includes(r));
+    if (!to) return rest;
+    return mergeRows(rest, wrong.map((r) => ({ ...r, spokenName: to, check: undefined })), roster);
+  }, rows);
+}
+
+/** A tap or a spoken fix on one name. Remembered on the note. */
+export function fixName(d: Draft, data: Data, from: string, to: string): Draft {
+  const key = from.toLowerCase();
+  const fixes = { ...d.fixes, [key]: to };
+  return { ...d, fixes, rows: applyFixes(d.rows, { [key]: to }, draftRoster(d, data)) };
+}
+
+/** Joins the other card for the same child into this one. Two different marks are asked about. */
+export function mergeSame(d: Draft, data: Data, key: string): Draft {
+  const mine = d.rows.find((r) => r.key === key);
+  const id = mine?.match.studentId;
+  if (!mine || !id) return d;
+  const others = d.rows.filter((r) => r.key !== key && r.match.studentId === id);
+  return { ...d, rows: mergeRows(d.rows.filter((r) => !others.includes(r)), others.map((r) => ({ ...r, spokenName: mine.spokenName })), draftRoster(d, data)) };
 }
 
 /** The turns spoken since the summary was last made. */
@@ -138,24 +166,38 @@ export function organise(d: Draft, data: Data): Draft {
   const text = sourceText(d);
   const subjects = data.settings.subjects;
   // words added after a summary exist are merged in; an edited transcript is read again from the start
-  const added = d.organised && text.startsWith(d.organised) ? text.slice(d.organised.length) : null;
+  const more = d.organised && text.startsWith(d.organised) ? text.slice(d.organised.length) : null;
+  const spoken = readFixes(more ?? text, data.students);
+  const fixes = { ...d.fixes, ...spoken.fixes };
+  const added = more === null ? null : spoken.text;
+  const words = spoken.text;
   // a total Voca filled in itself gives way to anything the teacher says
   const kept: Context = { ...d.context };
   if (kept.maxFrom === "usual") { delete kept.maxMarks; delete kept.maxFrom; }
-  const said = { ...parseContext(normalise(text), subjects), ...(added !== null ? kept : {}) };
+  const said = { ...parseContext(normalise(words), subjects), ...(added !== null ? kept : {}) };
   // names are read against every class first, so the class can be worked out from them
   const everyone = draftRoster({ ...d, context: {} }, data);
-  const known = fillKnown(withClass(said, parseTranscript(added ?? text, everyone, "assessment", subjects).heard, data), data.settings, data.students);
+  const known = fillKnown(withClass(said, parseTranscript(words, everyone, "assessment", subjects).heard, data), data.settings, data.students);
   const scoped = rosterFor(data.students, known);
   const roster = scoped.length ? scoped : draftRoster({ ...d, context: known }, data);
-  const parsed = parseTranscript(added ?? text, roster, "assessment", subjects);
-  const context = withUsualTotal(fillKnown(withClass({ ...parsed.context, ...(added !== null ? kept : {}) }, parsed.heard, data), data.settings, data.students), data.choices);
+  const parsed = parseTranscript(words, roster, "assessment", subjects);
+  const context = withUsualTotal(fillKnown(withClass({ ...parsed.context, ...(added !== null ? kept : {}), ...d.chosen }, parsed.heard, data), data.settings, data.students), data.choices);
   const heard = parsed.heard.map((h) => { const copy = { ...h, observations: [...h.observations], notes: [...h.notes] }; fillFullMarks(copy, context.maxMarks); return copy; });
   // coming back to a student, in the same breath or later, always lands on the same card
-  const rows = mergeRows(added !== null ? d.rows : [], heard, roster);
+  const rows = applyFixes(mergeRows(added !== null ? d.rows : [], heard, roster), fixes, roster);
+  // "she did well in fractions": feedback with no name still gets a card, and the teacher says whose it is
+  let nameless = "";
+  if (!rows.length) {
+    const sentences = normalise(words).split(/[.!?]+(?!\d)\s*/);
+    const from = sentences.findIndex((s) => /\b(?:she|he)\b/i.test(s) && isFeedback(s));
+    if (from >= 0) {
+      nameless = sentences.slice(from).join(". ").replace(/^.*?\b(?=(?:she|he)\b)/i, "");
+      rows.push(toRow(extractStudent("", nameless), roster));
+    }
+  }
   const notUsed = (parsed.unapplied ?? []).map((s) => `Not added to anyone: "${s}". Say each mark with the student's name.`);
-  const general = union(added !== null ? d.general : [], [...generalNotes(added ?? text, roster, subjects).filter((s) => !notUsed.some((n) => n.includes(s))), ...notUsed]);
-  return { ...d, context, rows, general, organised: text };
+  const general = union(added !== null ? d.general : [], [...generalNotes(words, roster, subjects).filter((s) => !notUsed.some((n) => n.includes(s)) && !(nameless && /\b(?:she|he)\b/i.test(s))), ...notUsed]);
+  return { ...d, context, rows, general, fixes, organised: text };
 }
 
 /** For live view and AI results: replaces the cards with what a parser heard. */
@@ -255,6 +297,9 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
     if (JSON.stringify(changed) === JSON.stringify(d.context)) return null;
     const chosen = q.slot === "maxMarks" ? { ...changed, maxFrom: "said" as const } : changed;
     const context = withUsualTotal(fillKnown(q.slot === "class" ? { ...chosen, classFromNames: false } : chosen, data.settings, data.students), data.choices);
+    // a later answer replaces what was tapped while recording
+    const tapped = d.chosen && { ...d.chosen, ...changed };
+    d = { ...d, chosen: tapped };
     if (q.slot !== "class") return { ...d, context };
     // now that the class is known, match every card against that class list again
     const roster = rosterFor(data.students, context);
@@ -325,9 +370,18 @@ function answers(clause: string, q: Question, d: Draft, data: Data): Draft | nul
  * One recording that fills several gaps ("Unit test 3, Ananya Das, remove Gurmeet, Kavya got 16")
  * or corrects a card ("Priya got 23").
  */
-export function fillByVoice(d: Draft, data: Data, speech: string): { draft: Draft; filled: number; message: string } {
+export function fillByVoice(d: Draft, data: Data, said: string): { draft: Draft; filled: number; message: string } {
+  // removals are left to the reader below, which says what it removed
+  const spoken = readFixes(said, data.students, false);
+  let speech = spoken.text;
   let draft = d;
   let filled = 0;
+  for (const [from, to] of Object.entries(spoken.fixes)) {
+    const next = fixName(draft, data, from, to);
+    if (JSON.stringify(next.rows) !== JSON.stringify(draft.rows)) { draft = next; filled++; }
+    // no card by that name, so the words may mean something else
+    else speech = `${speech} ${from} ${to}`.trim();
+  }
   const leftover: string[] = [];
   for (const clause of speech.split(/[,;.!?]+(?!\d)|\band\b/i).map((c) => c.trim()).filter(Boolean)) {
     let used = false;

@@ -51,7 +51,7 @@ export function RecordView({ entry, onClose }: { entry: Activity; onClose: () =>
           <ul className="item divide-y divide-black/5">
             {records.map((r) => {
               const s = student(r.studentId);
-              const points = [...r.strengths, ...r.improvements, ...r.observations];
+              const points = [...r.strengths, ...r.improvements, ...(r.steps ?? []), ...r.observations];
               return s && (
                 <li key={r.id}>
                   <Link href={`/students/${s.id}`} className="flex items-start gap-3 px-3.5 py-3">

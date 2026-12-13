@@ -52,6 +52,16 @@ export function Sheet({ ask, ai, onClose }: { ask: Ask; ai: boolean; onClose: ()
         </div>
         {ask.long && value && !typing && <ul className="item space-y-1 px-4 py-3 pl-8">{value.split("\n").filter(Boolean).map((l, i) => <li key={i} className="list-disc text-sm">{l}</li>)}</ul>}
         {ask.options && <div className="flex flex-wrap justify-center gap-2">{ask.options.map((o) => <button type="button" key={o.value} className={`chip ${o.value === ask.suggested ? "chip-on" : ""}`} onClick={() => send(o.value)}>{o.label}{o.value === ask.suggested && <span className="ml-1 text-[10px] opacity-70">· likely</span>}</button>)}</div>}
+        {ask.pickFrom && (
+          <div className="max-h-[38vh] space-y-2 overflow-y-auto" role="group" aria-label="Class list">
+            {[...new Set(ask.pickFrom.map((s) => `${s.className} ${s.section}`))].map((room) => (
+              <div key={room}>
+                <p className="text-[11px] font-semibold text-black/50">Class {room}</p>
+                <div className="mt-1 grid grid-cols-2 gap-1.5">{ask.pickFrom!.filter((s) => `${s.className} ${s.section}` === room).map((s) => <button type="button" key={s.id} className="rounded-xl bg-white/80 px-2.5 py-2 text-left text-sm font-medium" onClick={() => send(s.name)}>{s.name}<span className="block text-[10px] text-black/45">Roll {s.rollNo}</span></button>)}</div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="text-center">
           <Orb size="small" live={talk.live} busy={talk.busy} onClick={talk.toggle} />
           <p className="text-sm font-semibold" aria-live="polite">{talk.live ? "Listening…" : ask.long ? "Tap and say a point to add" : "Tap and say it"}</p>
@@ -59,12 +69,6 @@ export function Sheet({ ask, ai, onClose }: { ask: Ask; ai: boolean; onClose: ()
           {!ask.long && value && !talk.live && <p className="mt-1 text-lg font-bold">{value}</p>}
         </div>
         {talk.error && <p className="note-warn">{talk.error}</p>}
-        {ask.pickFrom && (
-          <select className="field" aria-label="Choose from the class list" value="" onChange={(e) => send(e.target.value)}>
-            <option value="">Or choose from the class list…</option>
-            {ask.pickFrom.map((s) => <option key={s.id} value={s.name}>{s.name} · {s.className}{s.section} · Roll {s.rollNo}</option>)}
-          </select>
-        )}
         {typing ? (ask.long
           ? <textarea className="field min-h-24 py-2" autoFocus aria-labelledby="sheet-title" value={value} onChange={(e) => setValue(e.target.value)} placeholder="One point per line" />
           : <input className="field" autoFocus aria-labelledby="sheet-title" inputMode={ask.numeric ? "decimal" : "text"} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Type here" />)

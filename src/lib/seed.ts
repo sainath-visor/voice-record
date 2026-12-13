@@ -46,6 +46,12 @@ const PHRASES: Record<string, Phrases> = {
   },
 };
 const SUBJECTS = Object.keys(PHRASES);
+const NEXT_STEPS = [
+  (t: string) => `Practise ${t} for 15 minutes, three days a week`,
+  (t: string) => `Redo the ${t} questions from the last paper`,
+  (t: string) => `Attend the Saturday revision class for ${t}`,
+  (t: string) => `Work through ${t} with a partner in class`,
+];
 const MATHS_TOPICS: Record<string, string[]> = {
   "7": ["fractions", "algebra", "geometry", "word problems"],
   "8": ["algebra", "geometry", "fractions", "word problems", "mensuration"],
@@ -172,6 +178,7 @@ export function seedData(): Data {
             id: `R-${a.id}-${s.id}`, assessmentId: a.id, studentId: s.id, marks, absent: false,
             strengths: recovered ? [progress(weak, sub)] : praise ? [line(strong, "good")] : [],
             improvements: !recovered && concern ? [line(weak, "work")] : [],
+            steps: t === 2 && !recovered && concern ? [NEXT_STEPS[(i + sub) % NEXT_STEPS.length](weak)] : [],
             observations: t === 2 && subject === (p.in ?? "Mathematics") ? [p.note] : [],
           });
         });

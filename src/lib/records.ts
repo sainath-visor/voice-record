@@ -1,6 +1,6 @@
 // Fixing what has already been saved. Pure functions: each returns new data and touches nothing else.
 import { numberByName } from "./rolls";
-import type { Assessment, Data } from "./types";
+import type { AssessmentRecord, Assessment, Data } from "./types";
 
 /** null means the mark cannot be used. An empty box means "no mark". */
 export function readMark(value: string, max: number): number | null | undefined {
@@ -10,8 +10,8 @@ export function readMark(value: string, max: number): number | null | undefined 
   return Number.isFinite(n) && n >= 0 && (!max || n <= max) ? n : undefined;
 }
 
-export const updateRecord = (d: Data, id: string, change: { marks: number | null; absent: boolean }): Data =>
-  ({ ...d, records: d.records.map((r) => (r.id === id ? { ...r, absent: change.absent, marks: change.absent ? null : change.marks } : r)) });
+export const updateRecord = (d: Data, id: string, change: { marks: number | null; absent: boolean } & Partial<Pick<AssessmentRecord, "strengths" | "improvements" | "steps" | "observations">>): Data =>
+  ({ ...d, records: d.records.map((r) => (r.id === id ? { ...r, ...change, absent: change.absent, marks: change.absent ? null : change.marks } : r)) });
 
 /** A test with no students left is removed too. */
 export function deleteRecord(d: Data, id: string): Data {

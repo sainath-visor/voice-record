@@ -8,6 +8,8 @@ export interface Assessment { id: string; className: string; section: string; su
 export interface AssessmentRecord {
   id: string; assessmentId: string; studentId: string; marks: number | null; absent: boolean;
   strengths: string[]; improvements: string[]; observations: string[];
+  /** what the teacher said should be done next. Absent on older records. */
+  steps?: string[];
 }
 export interface MeetingFields {
   home: string[]; progress: string[]; strengths: string[]; concerns: string[]; feedback: string[]; actions: string[]; followUps: string[];
@@ -31,6 +33,8 @@ export interface Choice { slot: "class" | "subject" | "maxMarks"; value: string;
 export interface HeardStudent {
   spokenName: string; marks: number | null; maxMarks: number | null; absent: boolean;
   strengths: string[]; improvements: string[]; observations: string[]; notes: string[];
+  /** how to improve, when the teacher said it */
+  steps?: string[];
   /** why the teacher must look at this before it can be saved */
   check?: string;
   /** said as a correction, so a different mark replaces the earlier one without asking */
@@ -88,6 +92,10 @@ export interface Draft {
   organised: string;
   /** cards whose missing marks the teacher chose to leave empty */
   skipped: string[];
+  /** names the teacher has put right, so more talking does not bring the wrong card back */
+  fixes?: Record<string, string>;
+  /** test details the teacher tapped while recording. These win over what was heard. */
+  chosen?: Context;
 }
 
 /** The saved source behind records, so the original words are never lost. */
