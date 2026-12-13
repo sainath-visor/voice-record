@@ -177,7 +177,7 @@ export default function Home() {
           if (note.kind !== "meeting") result = { ...result, rows: result.rows.map((r) => (old.has(r.match.studentId ?? r.spokenName) ? r : checked.rows.find((x) => x.key === r.key) ?? r)) };
         }
         else if (note.kind === "meeting") result = { ...result, meeting: { ...result.meeting, ...read.meeting, home: read.meeting.home?.length ? read.meeting.home : result.meeting.home }, engine: "ai" };
-        else if (read.heard.length) result = reconcile(result, read, draftRoster({ ...result, context: { ...read.context, ...result.context } }, data));
+        else if (read.heard.length) result = reconcile(result, read, draftRoster(result, data));
       } catch { setNotice("The online check did not respond. Your summary was still made, so please look it over."); }
       setFinishing(false);
     }

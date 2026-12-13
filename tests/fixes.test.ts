@@ -66,3 +66,11 @@ describe("details tapped while recording", () => {
   });
   it("reads 'unit term' as a unit test", () => expect(note("unit term. Rahul got 18").context.title).toMatch(/Unit Test/));
 });
+
+it("never takes a class or test name the model made up", () => {
+  const d = organise({ ...newDraft("class"), transcript: "Rahul got 18" }, data);
+  const out = reconcile(d, { context: { className: "0", section: "A", title: "Assessment", subject: "Mathematics" }, heard: [] }, data.students);
+  expect(out.context.title).toBeUndefined();
+  expect(out.context.className).toBe(d.context.className);
+  expect(out.context.subject).toBe("Mathematics");
+});

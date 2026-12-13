@@ -4,7 +4,9 @@ import type { Context, Draft, HeardStudent, Row, Student } from "../types";
 import { toRow } from "./index";
 
 export function reconcile(draft: Draft, ai: { context: Context; heard: HeardStudent[] }, roster: Student[]): Draft {
-  const context = { ...ai.context, ...draft.context };
+  // the model fills in a class or test name even when none was said, so only these two are taken from it
+  const { subject, maxMarks } = ai.context;
+  const context: Context = { ...(subject && { subject }), ...(maxMarks && { maxMarks }), ...draft.context };
   const theirs = ai.heard.map((h) => toRow(h, roster));
   if (!draft.rows.length) return { ...draft, context, rows: theirs, engine: "ai" };
   const rows: Row[] = draft.rows.map((row) => {
