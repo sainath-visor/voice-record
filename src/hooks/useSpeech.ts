@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "@/lib/store";
 
 const MESSAGES: Record<string, string> = {
   "not-allowed": "Microphone access is blocked. Allow it in your browser settings, or type below.",
@@ -19,6 +20,7 @@ export type VoiceMode = "browser" | "ai" | "none";
  * a recording that is transcribed on the server. `onText` receives finished speech only.
  */
 export function useSpeech(language: string, onText: (text: string) => void, preferAI: boolean) {
+  const also = (useStore().data.settings.languages ?? []).join(",");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [interim, setInterim] = useState("");
@@ -122,6 +124,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       const body = new FormData();
       body.append("audio", audio);
       body.append("language", language);
+      body.append("languages", also);
       const res = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(45000) });
       const json = await res.json();
       if (mine !== generation.current) return;
@@ -137,7 +140,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       setError("That recording could not be written down. It is saved, so you can try again or say it once more.");
       if (recogniser()) setMode("browser");
     } finally { if (mine === generation.current) setBusy(false); }
-  }, [language]);
+  }, [language, also]);
   const retry = useCallback(() => { if (failed.current) send(failed.current); }, [send]);
 
   const startRecording = useCallback(async () => {

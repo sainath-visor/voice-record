@@ -72,14 +72,17 @@ export interface Draft {
 /** The saved source behind records, so the original words are never lost. */
 export interface Session { id: string; date: string; kind: Draft["kind"]; title: string; transcript: string; general: string[]; studentIds: string[] }
 
-export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; language: string; demo: boolean;
+export interface Settings { teacher: string; gender: "female" | "male" | ""; classes: string[]; subjects: string[]; /** the one the mic listens in */
+  language: string;
+  /** everything the teacher speaks */
+  languages?: string[];
+  demo: boolean;
   /** classes and subjects the teacher added, so they stay listed when unticked */
   ownClasses?: string[]; ownSubjects?: string[];
+  /** choices the teacher deleted from the list */
+  hiddenClasses?: string[]; hiddenSubjects?: string[];
   /** demo mode was picked in Settings */
-  demoChosen?: boolean;
- 
-  /** which engine writes down speech. Unset means built-in. */
-  voice?: "builtin" | "gemini" }
+  demoChosen?: boolean }
 
 export interface Data {
   version: number; settings: Settings; students: Student[]; assessments: Assessment[];

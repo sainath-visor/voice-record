@@ -1,4 +1,5 @@
 // Fixing what has already been saved. Pure functions: each returns new data and touches nothing else.
+import { numberByName } from "./rolls";
 import type { Assessment, Data } from "./types";
 
 /** null means the mark cannot be used. An empty box means "no mark". */
@@ -31,12 +32,12 @@ export const deleteAssessment = (d: Data, id: string): Data =>
 export const deleteMeeting = (d: Data, id: string): Data => ({ ...d, meetings: d.meetings.filter((m) => m.id !== id) });
 
 export const renameStudent = (d: Data, id: string, name: string): Data =>
-  name.trim() ? { ...d, students: d.students.map((s) => (s.id === id ? { ...s, name: name.trim() } : s)) } : d;
+  name.trim() ? { ...d, students: numberByName(d.students.map((s) => (s.id === id ? { ...s, name: name.trim() } : s))) } : d;
 
 export function addStudent(d: Data, name: string, className: string, section: string): { data: Data; id: string } {
   const rollNo = Math.max(0, ...d.students.filter((s) => s.className === className && s.section === section).map((s) => s.rollNo)) + 1;
   const id = `S${className}${section}-${Date.now().toString(36)}-${rollNo}`;
-  return { id, data: { ...d, students: [...d.students, { id, name: name.trim(), className, section, rollNo }] } };
+  return { id, data: { ...d, students: numberByName([...d.students, { id, name: name.trim(), className, section, rollNo }]) } };
 }
 
 /** Removes the child and their marks and meetings. Cards in drafts go back to "who is this?". */
@@ -45,7 +46,7 @@ export function removeStudent(d: Data, id: string): Data {
   for (const r of d.records.filter((x) => x.studentId === id)) next = deleteRecord(next, r.id);
   return {
     ...next,
-    students: next.students.filter((s) => s.id !== id),
+    students: numberByName(next.students.filter((s) => s.id !== id)),
     meetings: next.meetings.filter((m) => m.studentId !== id),
     sessions: next.sessions.map((n) => ({ ...n, studentIds: n.studentIds.filter((x) => x !== id) })),
     drafts: next.drafts.map((draft) => ({ ...draft, rows: draft.rows.map((r) => (r.match.studentId === id ? { ...r, match: { status: "unknown" as const, studentId: null, candidates: [] } } : r)) })),

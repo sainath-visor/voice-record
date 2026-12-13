@@ -7,11 +7,12 @@ import { Brand } from "@/components/Brand";
 import { Item } from "@/components/Item";
 import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
-import { LANGUAGES } from "@/lib/languages";
+import { chooseLanguages, LANGUAGES } from "@/lib/languages";
 import { similarity } from "@/lib/nlu/match";
 import { splitNames } from "@/lib/nlu/names";
 import { addClass, addSubject, sortClasses, toggleChoice } from "@/lib/classes";
 import { useStore } from "@/lib/store";
+import { numberByName } from "@/lib/rolls";
 import { displayName, GENDERS } from "@/lib/teacher";
 import { AddClass, AddSubject } from "@/components/AddFields";
 import { Choices } from "@/components/Choices";
@@ -28,11 +29,8 @@ export default function SettingsPage() {
   const [dictated, setDictated] = useState("");
   const [preview, setPreview] = useState<string[] | null>(null);
   const [status, setStatus] = useState("");
-  const schoolRolls = useRef(new Map<string, number>());
-  const [way, setWay] = useState<"type" | "speak" | "school" | null>(null);
-  const { server, ai } = useServerAI();
-  const gemini = s.voice === "gemini";
-  const engine = server?.sttProvider === "deepgram" ? "Deepgram" : server?.sttProvider === "whisper" ? "Whisper" : "Gemini";
+  const [way, setWay] = useState<"speak" | "school" | null>(null);
+  const { ai } = useServerAI();
   const current = s.classes.includes(target) ? target : s.classes[0] ?? "";
   const currentName = current.replace("-", " ");
   const [className, section] = current.split("-");
@@ -46,12 +44,14 @@ export default function SettingsPage() {
   const studentsIn = (key: string) => data.students.filter((x) => `${x.className}-${x.section}` === key).length;
   const ownClasses = s.ownClasses ?? [];
   const ownSubjects = s.ownSubjects ?? [];
-  const classChoices = sortClasses([...CLASSES, ...ownClasses, ...s.classes, ...data.students.map((x) => `${x.className}-${x.section}`)]);
-  const subjectChoices = [...new Set([...SUBJECTS, ...ownSubjects, ...s.subjects])];
+  const hiddenClasses = s.hiddenClasses ?? [];
+  const hiddenSubjects = s.hiddenSubjects ?? [];
+  const classChoices = sortClasses([...CLASSES, ...ownClasses, ...s.classes, ...data.students.map((x) => `${x.className}-${x.section}`)])
+    .filter((c) => s.classes.includes(c) || !hiddenClasses.includes(c));
+  const subjectChoices = [...new Set([...SUBJECTS, ...ownSubjects, ...s.subjects])].filter((c) => s.subjects.includes(c) || !hiddenSubjects.includes(c));
 
   /** Drops any half-finished adding, so names never carry over to another class. */
   function stopAdding() {
-    schoolRolls.current.clear();
     speech.stop(); setWay(null); setPreview(null); setDictated(""); setStatus("");
   }
   function toggleClass(c: string) {
@@ -64,6 +64,21 @@ export default function SettingsPage() {
     set({ subjects: next.mine, ownSubjects: next.own });
   }
 
+  function deleteClass(c: string) {
+    const count = studentsIn(c);
+    if (count && !confirm(`Delete ${c.replace("-", " ")} from this list? Its ${count} students and their records are kept. Add the class again to get it back.`)) return;
+    set({ ownClasses: ownClasses.filter((x) => x !== c), hiddenClasses: [...hiddenClasses, c] });
+  }
+  const deleteSubject = (name: string) => set({ ownSubjects: ownSubjects.filter((x) => x !== name), hiddenSubjects: [...hiddenSubjects, name] });
+
+  const spoken = s.languages ?? [s.language];
+  function toggleLanguage(code: string) {
+    // at least one language always stays picked
+    if (spoken.includes(code) && spoken.length === 1) return;
+    speech.stop();
+    set(chooseLanguages(spoken.includes(code) ? spoken.filter((c) => c !== code) : [...spoken, code]));
+  }
+
   async function importERP() {
     const asked = current;
     setStatus("Contacting the school system…");
@@ -72,30 +87,19 @@ export default function SettingsPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       if (shown.current !== asked) return;
-      schoolRolls.current = new Map(json.students.map((x: { name: string; rollNo: number }) => [x.name, x.rollNo]));
       setPreview(json.students.map((x: { name: string }) => x.name));
       setStatus(`Received ${json.students.length} names from ${json.source}. Please check them.`);
-    } catch (e) { if (shown.current === asked) setStatus(e instanceof Error ? e.message : "Could not reach the school system. Type or read the names instead."); }
+    } catch (e) { if (shown.current === asked) setStatus(e instanceof Error ? e.message : "Could not reach the school system. Read the names aloud instead."); }
   }
 
   function confirmRoster() {
     const fresh = [...new Set((preview ?? []).map((n) => n.trim()).filter((n) => n && !already(n)))];
     update((d) => {
-      const taken = new Set(existing.map((e) => e.rollNo));
-      let last = Math.max(0, ...taken);
-      const added = fresh.map((name, i) => {
-        // the school's own roll number when it is free, otherwise the next one
-        const school = schoolRolls.current.get(name);
-        const rollNo = school && !taken.has(school) ? school : last + 1;
-        taken.add(rollNo);
-        last = Math.max(last, rollNo);
-        return { id: `S${className}${section}-${Date.now().toString(36)}-${i}-${rollNo}`, name, className, section, rollNo };
-      });
-      return { ...d, students: [...d.students, ...added] };
+      const added = fresh.map((name, i) => ({ id: `S${className}${section}-${Date.now().toString(36)}-${i}`, name, className, section, rollNo: 0 }));
+      return { ...d, students: numberByName([...d.students, ...added]) };
     });
     setStatus(`Added ${fresh.length} new student${fresh.length === 1 ? "" : "s"} to class ${currentName}.`);
     speech.stop();
-    schoolRolls.current.clear();
     setWay(null);
     setPreview(null);
     setDictated("");
@@ -116,19 +120,14 @@ export default function SettingsPage() {
             {GENDERS.map(([id, label, title]) => <button key={label} className={`chip ${s.gender === id ? "chip-on" : ""}`} aria-pressed={s.gender === id} onClick={() => set({ gender: id })}>{label}{title && ` (${title})`}</button>)}
           </div>
         </Item>
-        <Item title="Language you speak" sub={LANGUAGES.find((l) => l.code === s.language)?.label}>
-          <select className="field" aria-label="Language you speak" value={s.language} onChange={(e) => set({ language: e.target.value })}>{LANGUAGES.map((l) => <option key={l.code} value={l.code} disabled={!l.ready}>{l.label}</option>)}</select>
-        </Item>
-        <Item title="Voice input" sub={!gemini ? "Built-in voice-to-text" : server && !server.ai ? "Switched off on the server, so built-in is used" : `${engine} API`} right={<b>{ai ? "API" : "Built-in"}</b>}>
-          <div className="flex gap-2" role="group" aria-label="Voice input">
-            {([["gemini", `${engine} API`], ["builtin", "Built-in"]] as const).map(([value, label]) => <button key={value} className={`chip flex-1 ${gemini === (value === "gemini") ? "chip-on" : ""}`} aria-pressed={gemini === (value === "gemini")} onClick={() => { speech.stop(); set({ voice: value }); }}>{label}</button>)}
+        <Item title="Languages you speak" sub={spoken.map((c) => LANGUAGES.find((l) => l.code === c)?.label).join(", ")} right={<b>{spoken.length}</b>}>
+          <p className="mb-2 text-xs text-black/55">Pick one or more.</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Languages you speak">
+            {LANGUAGES.map((l) => {
+              const on = spoken.includes(l.code);
+              return <button key={l.code} type="button" className={`chip ${on ? "chip-on" : ""}`} aria-pressed={on} onClick={() => toggleLanguage(l.code)}>{on && <span aria-hidden="true">✓&nbsp;</span>}{l.label}</button>;
+            })}
           </div>
-          <p className="mt-2 text-sm">{gemini && server && !server.ai
-            ? "The API is switched off on the server, so nothing is sent to it."
-            : gemini
-            ? `Your recording, the words and the class names are sent to ${engine} to be written down and sorted.`
-            : "Your browser writes down the words. Voca sends nothing to an AI service. Some browsers, such as Chrome, use their own online service for this."}</p>
-          {s.demo && <p className="note-warn mt-2">Demo mode is on, so sample words play instead of the mic. Turn it off below to use your voice.</p>}
         </Item>
       </section>
 
@@ -136,15 +135,15 @@ export default function SettingsPage() {
         <h2 className="h2">Teaching</h2>
         <Item title="My classes" sub={s.classes.map((c) => c.replace("-", " ")).join(", ") || "None chosen"} right={<b>{s.classes.length}</b>}>
           <Choices choices={classChoices} chosen={s.classes} label={(c) => c.replace("-", " ")} onToggle={toggleClass}
-            removable={(c) => ownClasses.includes(c) && !studentsIn(c)} onRemove={(c) => set({ ownClasses: ownClasses.filter((x) => x !== c) })} />
-          <AddClass onAdd={(number, section) => set({ classes: addClass(s.classes, number, section), ...(CLASSES.includes(`${number}-${section}`) ? {} : { ownClasses: sortClasses([...ownClasses, `${number}-${section}`]) }) })} />
+            onRemove={deleteClass} />
+          <AddClass onAdd={(number, section) => set({ hiddenClasses: hiddenClasses.filter((x) => x !== `${number}-${section}`), classes: addClass(s.classes, number, section), ...(CLASSES.includes(`${number}-${section}`) ? {} : { ownClasses: sortClasses([...ownClasses, `${number}-${section}`]) }) })} />
         </Item>
         <Item title="My subjects" sub={s.subjects.join(", ") || "None chosen"} right={<b>{s.subjects.length}</b>}>
           <Choices choices={subjectChoices} chosen={s.subjects} onToggle={toggleSubject}
-            removable={(c) => ownSubjects.includes(c)} onRemove={(c) => set({ ownSubjects: ownSubjects.filter((x) => x !== c) })} />
+            onRemove={deleteSubject} />
           <AddSubject onAdd={(typed) => {
             const subjects = addSubject(s.subjects, typed, [...SUBJECTS, ...ownSubjects]);
-            set({ subjects, ownSubjects: [...new Set([...ownSubjects, ...subjects.filter((x) => !SUBJECTS.includes(x))])] });
+            set({ subjects, hiddenSubjects: hiddenSubjects.filter((x) => !subjects.includes(x)), ownSubjects: [...new Set([...ownSubjects, ...subjects.filter((x) => !SUBJECTS.includes(x))])] });
           }} />
         </Item>
         <Item title="Student lists" sub="See, add or correct students" right={<b>{data.students.filter((x) => s.classes.includes(`${x.className}-${x.section}`)).length}</b>}>
@@ -155,12 +154,12 @@ export default function SettingsPage() {
         </div>
         {existing.length > 0 ? <RosterList key={current} students={existing} /> : <p className="text-black/55">No students in {currentName} yet.</p>}
 
-        {!way && <button className="btn btn-ink w-full" onClick={() => { setStatus(""); setWay("type"); }}>+ Add students to {currentName}</button>}
+        {!way && <button className="btn btn-ink w-full" onClick={() => { setStatus(""); setWay("speak"); }}>+ Add students to {currentName}</button>}
         {way && !preview && (
           <div className="space-y-3 border-t border-black/10 pt-3">
             <span className="label">Add students to {currentName}</span>
             <div className="flex gap-2" role="group" aria-label="How to add">
-              {([["type", "Type"], ["speak", "Speak"], ["school", "School system"]] as const).map(([value, label]) => <button key={value} className={`chip flex-1 !px-2 ${way === value ? "chip-on" : ""}`} aria-pressed={way === value} onClick={() => { speech.stop(); setStatus(""); setWay(value); }}>{label}</button>)}
+              {([["speak", "Speak"], ["school", "School system"]] as const).map(([value, label]) => <button key={value} className={`chip flex-1 !px-2 ${way === value ? "chip-on" : ""}`} aria-pressed={way === value} onClick={() => { speech.stop(); setStatus(""); setWay(value); }}>{label}</button>)}
             </div>
             {way === "school" ? (
               <>
@@ -169,17 +168,13 @@ export default function SettingsPage() {
               </>
             ) : (
               <>
-                {way === "speak" && (
-                  <>
-                    <p className="text-center text-sm text-stone-500">Read the names aloud. Pause or say “next” after each name.</p>
-                    <Orb size="small" live={speech.listening} busy={speech.busy} onClick={speech.toggle} />
-                    <p className="text-center text-sm font-medium">{speech.listening ? "Listening. Tap to stop." : "Tap and read the names"}</p>
-                    {speech.interim && <p className="text-center text-sm text-black/50">{speech.interim}</p>}
-                    {speech.error && <p className="note-warn">{speech.error}</p>}
-                  </>
-                )}
-                <label className="block"><span className="label">{way === "speak" ? "Names heard" : "One name per line"}</span>
-                  <textarea className="field min-h-24 py-3" value={dictated} onChange={(e) => setDictated(e.target.value)} placeholder={"Rahul Sharma\nPriya Nair"} /></label>
+                <p className="text-center text-sm text-stone-500">Read the names aloud. Pause or say “next” after each name.</p>
+                <Orb size="small" live={speech.listening} busy={speech.busy} onClick={speech.toggle} />
+                <p className="text-center text-sm font-medium">{speech.listening ? "Listening. Tap to stop." : "Tap and read the names"}</p>
+                {speech.interim && <p className="text-center text-sm text-black/50">{speech.interim}</p>}
+                {speech.error && <p className="note-warn">{speech.error}</p>}
+                {(dictated || speech.error) && <label className="block"><span className="label">Names heard</span>
+                  <textarea className="field min-h-24 py-3" value={dictated} onChange={(e) => setDictated(e.target.value)} /></label>}
                 <button className="btn btn-ink w-full" disabled={!splitNames(dictated).length} onClick={() => { speech.stop(); setPreview(splitNames(dictated)); setStatus("Please check each spelling."); }}>Check names →</button>
               </>
             )}
@@ -206,7 +201,7 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
-        <p className="text-xs text-black/55">Changes are saved on this device only. They are not sent to the school office.</p>
+        <p className="text-xs text-black/55">Roll numbers follow the alphabetical order of names. Changes are saved on this device only. They are not sent to the school office.</p>
           </div>
           )}
         </Item>

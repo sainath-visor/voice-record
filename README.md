@@ -54,10 +54,10 @@ In demo mode, **Continue transcript** plays up to two more stretches of sample l
 |---|---|
 | **Home** | A large mic, then two tabs: **Recent activity** (saved tests and parent meetings; tap for the full record) and **Drafts** |
 | **Students** | Student list, who needs help, profiles with saved transcripts, class report, tests |
-| **Settings** | Name and gender (for Ma'am or Sir), language, classes and subjects (including your own), student lists (demo ERP, read aloud, or paste), demo mode, reset |
+| **Settings** | Name and gender (for Ma'am or Sir), languages (one or more), classes and subjects (including your own), student lists (demo ERP, read aloud, or paste), demo mode, reset |
 
 - Close or unknown names are never auto-assigned. Nothing is saved until you save
-- English (India), Hindi and Hinglish for class updates. Parent-meeting sorting is built mainly for English. Other Indian languages show as "to be released soon"
+- Teachers can pick from English and nine Indian languages. The built-in reader is built for English, Hindi and Hinglish class updates; parent-meeting sorting is built mainly for English. The browser mic listens in one language: English if picked, otherwise the first one picked
 - All insights are counted from saved records
 
 ## Voice commands and checking the work
@@ -66,7 +66,7 @@ On the summary mic, say **save** or **undo**. Under a class summary, **How Voca 
 
 ## Optional AI key
 
-Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. In **Settings → Voice input**, choose the API. The built-in voice-to-text is the default. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
+Copy `.env.example` to `.env.local`, set `GEMINI_API_KEY` and `GEMINI_LIVE=true`, and restart. Never commit that file. There is no switch in the app: the server decides. With a key, audio is transcribed by Gemini and Gemini extracts the fields. If extraction fails, the built-in parser takes over. Student identity is still matched on the device by our own code, and the teacher still confirms. Without a key, everything runs on the browser and the built-in parser.
 
 ## How it works
 

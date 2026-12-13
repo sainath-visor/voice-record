@@ -8,13 +8,13 @@ import { hasAnySttKey, sttProvider } from "@/lib/stt";
 // ---------------------------------------------------------------------------
 
 const PROMPT =
-  "Transcribe this Indian school teacher's speech exactly, in Latin script (write Hindi as Hinglish). Output only the words spoken. If there is no speech, output nothing.";
+  "Transcribe this Indian school teacher's speech exactly, in Latin script (write Hindi as Hinglish, and other Indian languages in Latin letters too). Output only the words spoken. If there is no speech, output nothing.";
 
-async function transcribeGemini(audio: Blob, language: string): Promise<string> {
+async function transcribeGemini(audio: Blob, language: string, spoken: string[]): Promise<string> {
   const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
   return askGemini([
     { inlineData: { mimeType: (audio.type || "audio/webm").split(";")[0], data } },
-    { text: `${PROMPT} Preferred language: ${language}.` },
+    { text: `${PROMPT} Preferred language: ${language}.${spoken.length ? ` The teacher may mix: ${spoken.join(", ")}.` : ""}` },
   ]);
 }
 
@@ -71,7 +71,9 @@ export async function POST(req: Request) {
 
   // only a language the app offers, because it becomes part of the prompt
   const asked = String(form!.get("language"));
-  const language = LANGUAGES.some((l) => l.ready && l.code === asked) ? asked : "en-IN";
+  const offered = (code: string) => LANGUAGES.some((l) => l.code === code);
+  const language = offered(asked) ? asked : "en-IN";
+  const spoken = LANGUAGES.filter((l) => String(form!.get("languages")).split(",").includes(l.code)).map((l) => l.label);
 
   // the chosen service first, then any other with a key, so one outage does not stop the teacher
   const services = [
@@ -81,7 +83,7 @@ export async function POST(req: Request) {
   ].filter((s) => s.ready).sort((x, y) => Number(y.name === sttProvider()) - Number(x.name === sttProvider()));
   for (const service of services) {
     try {
-      return Response.json({ text: await service.run(audio, language) });
+      return Response.json({ text: await service.run(audio, language, spoken) });
     } catch (e) {
       console.error(service.name, e);
     }

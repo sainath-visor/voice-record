@@ -1,16 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useStore } from "@/lib/store";
 
 export interface ServerStatus { ai: boolean; extract: boolean; sttProvider: string }
 
-/**
- * What the server can do, narrowed by the teacher's choice in Settings.
- * With the built-in voice chosen, no audio or words are sent to the server.
- */
+/** What the server has switched on. Whoever runs the server decides this; there is no choice in the app. */
 export function useServerAI() {
-  const chosen = useStore().data.settings.voice === "gemini";
   const [server, setServer] = useState<ServerStatus | null>(null);
   useEffect(() => { fetch("/api/status").then((r) => r.json()).then(setServer).catch(() => {}); }, []);
-  return { server, ai: chosen && Boolean(server?.ai), extract: chosen && Boolean(server?.extract) };
+  return { ai: Boolean(server?.ai), extract: Boolean(server?.extract) };
 }

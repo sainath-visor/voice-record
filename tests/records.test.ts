@@ -38,3 +38,11 @@ describe("fixing saved records", () => {
     expect(again.assessments.at(-1)!.title).toBe("Untitled test (1 Dec, 2)");
   });
 });
+
+describe("roll numbers", () => {
+  it("slot a new name in alphabetically", () => {
+    const made = records.addStudent(seedData(), "Arya Menon", "7", "A");
+    const names = made.data.students.filter((s) => s.className === "7" && s.section === "A").sort((a, b) => a.rollNo - b.rollNo).map((s) => s.name);
+    expect(names.slice(0, 4)).toEqual(["Aditi Rao", "Arjun Pillai", "Arya Menon", "Bhavya Jain"]);
+  });
+});

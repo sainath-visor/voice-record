@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { seedData } from "./seed";
-import { LANGUAGES } from "./languages";
+import { numberByName } from "./rolls";
+import { chooseLanguages } from "./languages";
 import { upgradeSettings } from "./teacher";
 import type { Data, Draft } from "./types";
 
@@ -13,6 +14,9 @@ interface Store {
   reset: () => void;
   saveFailed: boolean;
 }
+/** The demo school, numbered the way the app numbers every class. */
+const freshData = (): Data => { const d = seedData(); return { ...d, students: numberByName(d.students) }; };
+
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -28,15 +32,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch { /* private window or corrupt data: start from the demo school */ }
     if (loaded?.version === 1) {
       const settings = upgradeSettings(loaded.settings);
-      if (!LANGUAGES.some((l) => l.ready && l.code === settings.language)) settings.language = "en-IN";
+      Object.assign(settings, chooseLanguages(settings.languages ?? [settings.language]));
       // demo used to be on without being asked for, so only a choice made in Settings keeps it on
       settings.demo = Boolean(settings.demoChosen && settings.demo);
       // unfinished notes from earlier versions are kept; ones with an older shape cannot be reopened
       const { draft: single, ...rest } = loaded as Data & { draft?: Draft | null };
       const drafts = [...(rest.drafts ?? []), ...(single && "turns" in single ? [single] : [])]
         .map((d, i) => ({ ...d, id: d.id ?? `draft-old-${i}`, updatedAt: d.updatedAt ?? new Date().toISOString(), demoRound: d.demoRound ?? 1, answers: d.answers ?? [], savedIds: d.savedIds ?? [] }));
-      setData({ ...rest, settings, drafts, sessions: rest.sessions ?? [], meetings: rest.meetings.map((m) => ({ ...m, home: m.home ?? [] })) });
-    } else setData(seedData());
+      setData({ ...rest, students: numberByName(rest.students), settings, drafts, sessions: rest.sessions ?? [], meetings: rest.meetings.map((m) => ({ ...m, home: m.home ?? [] })) });
+    } else setData(freshData());
   }, []);
 
   useEffect(() => {
@@ -45,7 +49,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [data]);
 
   const update = useCallback((change: (d: Data) => Data) => setData((d) => (d ? change(d) : d)), []);
-  const reset = useCallback(() => setData(seedData()), []);
+  const reset = useCallback(() => setData(freshData()), []);
 
   if (!data) return <p className="p-8 text-center text-black/50">Opening Voca…</p>;
   return <Ctx.Provider value={{ data, update, reset, saveFailed }}>{children}</Ctx.Provider>;
