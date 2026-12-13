@@ -1,7 +1,7 @@
 import type { HeardStudent } from "../types";
 
 const N = "(\\d{1,3}(?:\\.\\d)?)";
-const ABSENT = /\b(?:(?:is|was)\s+)?(?<!\b(?:not|never)\s)(?:absent|not (?:present|there)|wasn't (?:present|there)|did not (?:appear|attend|write)|didn't (?:appear|attend|write)|gair ?hazir|nahi aaya|nahin aaya|nahi aayi)\b(?:\s+(?:hai|tha|thi))?/i;
+const ABSENT = /\b(?:(?:is|was)\s+)?(?<!\b(?:not|never)\s)(?:absent|not (?:present|there)|wasn't (?:present|there)|did not (?:appear|attend|write)|didn't (?:appear|attend|write)|gair ?hazir|(?:aaj )?nahin? (?:aaya|aayi|aayaa))\b(?:\s+(?:hai|tha|thi))?/i;
 
 interface MarkHit { marks: number; max: number | null; at: number; text: string }
 
@@ -22,11 +22,23 @@ function findMarks(text: string): MarkHit[] {
     // "no, 16", "nahi nahi 16", "not 18, 15"
     { re: new RegExp(`(?<=(?:^|[,.;])\\s*)(?:no|nahin?(?:\\s+nahin?)?)[\\s,]+${N}\\b`, "gi"), marks: 1 },
     { re: new RegExp(`\\bnot\\s+\\d{1,3}(?:\\.\\d)?[\\s,]+(?:but\\s+)?${N}\\b`, "gi"), marks: 1 },
+    // "change that to 16", "make it 16"
+    { re: new RegExp(`\\b(?:change|make|correct|update)\\s+(?:that|it|this|his|her)?\\s*(?:marks?\\s+)?(?:to\\s+)?${N}\\b`, "gi"), marks: 1 },
+    // "18 nahi 16"
+    { re: new RegExp(`(?<=\\d\\s*(?:mile|aaye)?[\\s,]+)(?:nahin?|not|no)[\\s,]+${N}(?:\\s+(?:mile|aaye|hai))?`, "gi"), marks: 1 },
+    // "18, sorry" and "wait, it is 13"
+    { re: new RegExp(`(?<=[.!?,;]\\s*)${N}[\\s,]+sorry\\b(?=\\s*(?:[.!?]|$))`, "gi"), marks: 1 },
+    { re: new RegExp(`\\bwait[\\s,]+it(?:'s| is| was)\\s+${N}\\b`, "gi"), marks: 1 },
+    // "Rahul ka 16 karo"
+    { re: new RegExp(`\\b(?:ka|ke|ko)\\s+${N}\\s+(?:karo|kar do|kardo|kar dijiye)\\b`, "gi"), marks: 1 },
+    // "Priya with 22"
+    { re: new RegExp(`^[\\s,:-]*with\\s+${N}(?!\\s*(?:weeks?|days?|minutes?|questions?|mistakes?|others?))`, "gi"), marks: 1 },
   ];
   const hits: MarkHit[] = [];
   for (const p of patterns) {
     for (const m of text.matchAll(p.re)) {
       const at = m.index!, end = at + m[0].length;
+      if (/^\s*(?:marks?\s+)?(?:more|less|better|higher|lower|zyada|kam)\b/i.test(text.slice(end))) continue;
       if (hits.some((h) => at < h.at + h.text.length && end > h.at)) continue;
       hits.push({ marks: Number(m[p.marks]), max: p.max ? Number(m[p.max]) : null, at, text: m[0] });
     }
@@ -60,9 +72,16 @@ function tidy(clause: string): string {
   return c ? c.charAt(0).toUpperCase() + c.slice(1) : "";
 }
 
+/** Words that mean "that was wrong". What they refer to is not always clear. */
+const TAKE_BACK = /\b(?:remove|delete|hata(?:o| do| dijiye)?|swap|ulta|instead|i meant|that was|wasn't|galti se|(?:his|her) (?:marks? )?is)\b|\b(?:not|nahin?)\s+\d/i;
+const CUE = /\b(?:wait|maaf (?:kijiye|karna|karo)|sorry|actually|no wait|i mean|correction|scratch that|make (?:that|it)|change|nahin?|no)\b/i;
+/** Left-over words from a correction or a broken sentence. They are not feedback about anyone. */
+const FILLER = /^(?:i meant?|that was|that is|his is|her is|his|her|him|swap(?: them| it)?|remove(?: (?:him|her|it))?|mile|aaye|hai|ko|ke|ne|and the other|the other|same(?: for)?|then comes|comes|in class|nahin?|wait|oh|yes|no|got|scored|number|marks?|so|also|then|today)$/i;
+
 export function extractStudent(spokenName: string, text: string): HeardStudent {
   const out: HeardStudent = { spokenName, marks: null, maxMarks: null, absent: false, strengths: [], improvements: [], observations: [], notes: [] };
   let rest = text;
+  if (CUE.test(text)) out.corrected = true;
   if (ABSENT.test(rest)) { out.absent = true; rest = rest.replace(ABSENT, ". "); }
   const hits = findMarks(rest);
   // "Rahul is good at algebra, 18": the only number, said last
@@ -76,17 +95,25 @@ export function extractStudent(spokenName: string, text: string): HeardStudent {
     const last = hits[hits.length - 1];
     out.marks = last.marks;
     out.maxMarks = last.max ?? hits.find((h) => h.max !== null)?.max ?? null;
-    if (new Set(hits.map((h) => h.marks)).size > 1)
+    const different = hits.find((h) => h.marks !== last.marks);
+    if (different && !out.corrected) out.earlier = different.marks;
+    else if (different)
       out.notes.push(`Heard more than one mark (${hits.map((h) => h.marks).join(", ")}). Used the last one.`);
     for (const h of [...hits].reverse()) rest = rest.slice(0, h.at) + ". " + rest.slice(h.at + h.text.length);
   }
   // a number that was heard but not used must never vanish quietly
-  const stray = rest.match(/(?<!\b(?:test|quiz|assignment|roll|class|chapter|exercise|section|grade|unit|number|no|out of|lesson|question|table of)\s*)\b\d{1,3}(?:\.\d)?\b(?!\s*(?:th|st|nd|rd|times|weeks?|days?|months?|minutes?|hours?|questions?|chapters?|sums?|%))/i);
-  if (stray && !unsure) out.notes.push(`Heard "${stray[0]}" but did not use it as a mark. Please check.`);
+  const stray = rest.match(/(?<!\b(?:test|quiz|assignment|roll|class|chapter|exercise|section|grade|unit|number|no|out of|lesson|question|table of)\s*)\b\d{1,3}(?:\.\d)?\b(?!\s*(?:th|st|nd|rd|times|weeks?|days?|months?|minutes?|hours?|questions?|chapters?|sums?|%|more|less|better|zyada|kam|marks? (?:more|less|better)))/i);
+  if (stray && !unsure) {
+    const usable = out.marks === null && !out.absent && !/\bminus\b/i.test(text);
+    out.suggest = usable ? Number(stray[0]) : undefined;
+    out.check = usable ? `Heard "${stray[0]}". Is that the mark?` : `Heard "${stray[0]}" but did not use it as a mark. Please check.`;
+  }
+  if (TAKE_BACK.test(rest)) out.check = `You said “${text.replace(/^[\s,.]+|[\s,.]+$/g, "")}”. Please check this one.`;
   for (const raw of rest.split(new RegExp(BREAKS, "gi")).flatMap((c) => splitAdvice(c ?? ""))) {
     const clause = tidy(raw ?? "");
     if (clause.replace(/[^A-Za-z]/g, "").length < 4 || /^(sorry|actually|no wait|i mean|okay|next|then|correction|next is|and next|first|firstly|good morning)$/i.test(clause)) continue;
     if (/\bnot absent\b/i.test(clause)) continue;
+    if (FILLER.test(clause.replace(/[.!?]+$/, "")) || TAKE_BACK.test(clause)) continue;
     if (/\bnot (?:weak|poor|careless|struggling)\b/i.test(clause)) out.strengths.push(clause);
     else if (IMPROVE.test(clause)) out.improvements.push(clause);
     else if (OBSERVE.test(clause)) out.observations.push(clause);

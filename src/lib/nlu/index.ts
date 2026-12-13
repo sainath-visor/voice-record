@@ -26,7 +26,12 @@ export function parseTranscript(transcript: string, roster: Student[], activity:
   const { header, segments } = findSegments(text, roster, mySubjects);
   // what was said before the first student wins; later text only fills gaps
   const context: Context = { ...parseContext(text, mySubjects), ...parseContext(header, mySubjects) };
-  const heard = segments.map((s) => extractStudent(s.spokenName, s.text));
+  const named = segments.map((s) => {
+    const h = extractStudent(s.spokenName, s.text);
+    if (s.afterCue) h.corrected = true;
+    return h;
+  });
+  const heard = activity === "assessment" ? [...namelessMarks(header), ...named] : named;
   if (activity === "assessment") {
     // the total said up front beats anything said later, such as "next test is out of 50"
     const upFront = parseContext(header, mySubjects).maxMarks ?? header.match(/\bout of (\d{1,3})\b/i)?.[1];
@@ -59,10 +64,23 @@ function mostCommon(values: number[]): number {
   return values.reduce((best, v) => (count(v) > count(best) ? v : best), values[0]);
 }
 
+// details of the test itself, whose numbers are not anyone's mark
+const ABOUT_TEST = /\b(?:class|grade|standard|std)\.?\s*\d{1,2}(?:th|st|nd|rd)?(?:\s*(?:section\s*)?[a-f]\b)?|\b(?:unit|periodic|class|weekly)?\s*(?:test|quiz|assignment)\s*(?:number\s*)?\d+|\b(?:out of|total(?:\s+marks)?(?:\s+is)?|max(?:imum)?(?:\s+marks)?(?:\s+is)?)\s*\d{1,3}|\b\d{1,3}\s*marks?\s*(?:ka|ki|ke)?\s*(?:test|exam|paper)|\broll\s+(?:number\s+|no\s+)?\d{1,3}/gi;
+const LONE = /^(?:(?:and|then|also|next)\s+)?(?:(?:he|she|someone)\s+)?(?:(?:has\s+)?(?:got|scored|secured)\s+(\d{1,3}(?:\.\d)?)(?:\s*marks?)?|(\d{1,3}(?:\.\d)?)(?:\s*(?:marks?|number))?(?:\s+(?:aaye|aaya|mile|mila))?(?:\s+hain?)?)$/i;
+
+/** Marks said before, or without, any name. The teacher is asked whose they are. */
+export function namelessMarks(header: string): HeardStudent[] {
+  return header.replace(ABOUT_TEST, " , ").split(/[,;!?]+|\.(?!\d)/).flatMap((part) => {
+    const m = part.replace(/\s+/g, " ").trim().match(LONE);
+    return m ? [{ ...extractStudent("", ""), marks: Number(m[1] ?? m[2]) }] : [];
+  });
+}
+
 export const rosterFor = (students: Student[], ctx: Context) =>
   students.filter((s) => s.className === ctx.className && s.section === ctx.section);
 
 let counter = 0;
 export function toRow(h: HeardStudent, roster: Student[], match?: Match): Row {
-  return { ...h, key: `row-${Date.now().toString(36)}-${counter++}`, match: match ?? matchName(h.spokenName, roster) };
+  const conflict = h.earlier === undefined ? undefined : { rules: h.earlier, ai: h.marks };
+  return { ...h, conflict, key: `row-${Date.now().toString(36)}-${counter++}`, match: match ?? matchName(h.spokenName, roster) };
 }

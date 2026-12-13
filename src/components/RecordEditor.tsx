@@ -1,17 +1,19 @@
 "use client";
 import { useState } from "react";
-import { deleteRecord, readMark, updateRecord } from "@/lib/records";
+import { deleteRecord, moveRecord, readMark, updateRecord } from "@/lib/records";
 import { useStore } from "@/lib/store";
 import type { AssessmentRecord } from "@/lib/types";
 
 /** Fix or delete one saved mark. */
 export function RecordEditor({ record, max }: { record: AssessmentRecord; max: number }) {
-  const { update } = useStore();
+  const { data, update } = useStore();
+  const owner = data.students.find((s) => s.id === record.studentId);
+  const classmates = data.students.filter((s) => s.id !== record.studentId && s.className === owner?.className && s.section === owner?.section);
   const [open, setOpen] = useState(false);
   const [marks, setMarks] = useState("");
   const [absent, setAbsent] = useState(false);
   const [error, setError] = useState("");
-  if (!open) return <button type="button" className="mt-2 min-h-9 text-xs font-semibold underline" onClick={() => { setMarks(record.marks?.toString() ?? ""); setAbsent(record.absent); setError(""); setOpen(true); }}>Edit mark</button>;
+  if (!open) return <button type="button" className="mt-2 min-h-9 text-xs font-semibold underline" onClick={() => { setMarks(record.marks?.toString() ?? ""); setAbsent(record.absent); setError(""); setOpen(true); }}>Edit result</button>;
   return (
     <form className="mt-2 space-y-2 rounded-2xl bg-white/70 p-3" onSubmit={(e) => {
       e.preventDefault();
@@ -23,6 +25,17 @@ export function RecordEditor({ record, max }: { record: AssessmentRecord; max: n
       <label className="block"><span className="label">Marks{max ? ` out of ${max}` : ""}</span>
         <input className="field" inputMode="decimal" disabled={absent} value={marks} onChange={(e) => setMarks(e.target.value)} /></label>
       <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={absent} onChange={(e) => setAbsent(e.target.checked)} />Was absent</label>
+      <label className="block"><span className="label">Wrong student? Move this result to</span>
+        <select className="field" value="" onChange={(e) => {
+          const to = data.students.find((s) => s.id === e.target.value);
+          if (!to || !confirm(`Move this result to ${to.name}?`)) return;
+          const next = moveRecord(data, record.id, to.id);
+          if (typeof next === "string") return setError(next);
+          update(() => next);
+        }}>
+          <option value="">Keep with {owner?.name}</option>
+          {classmates.map((s) => <option key={s.id} value={s.id}>{s.name} · Roll {s.rollNo}</option>)}
+        </select></label>
       {error && <p className="note-warn">{error}</p>}
       <div className="flex gap-2">
         <button type="button" className="btn btn-glass text-red-800" onClick={() => { if (confirm("Delete this student's result for this test?")) update((d) => deleteRecord(d, record.id)); }}>Delete</button>

@@ -10,7 +10,7 @@ import { Segments } from "@/components/Segments";
 import { Tiles } from "@/components/Tiles";
 import { TrendPanel } from "@/components/TrendPanel";
 import { RecordEditor } from "@/components/RecordEditor";
-import { deleteMeeting } from "@/lib/records";
+import { deleteMeeting, forgetAlias, moveMeeting } from "@/lib/records";
 import { MeetingSummary } from "@/components/session/MeetingSummary";
 import { average, bySubject, history, testTrend, topicPatterns, topicsIn, type Point } from "@/lib/insights";
 import { useStore } from "@/lib/store";
@@ -44,6 +44,11 @@ export default function StudentProfile() {
         <Avatar name={student.name} size="h-20 w-20 text-2xl" />
         <div><h1 className="h1">{student.name}</h1><p className="text-sm text-black/55">Class {student.className} {student.section} · Roll {student.rollNo}</p></div>
       </div>
+      {Boolean(student.aliases?.length) && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-black/55">Also heard as
+          {student.aliases!.map((a) => <button type="button" key={a} className="chip !min-h-8 !text-xs capitalize" aria-label={`Forget “${a}”`} onClick={() => update((d) => forgetAlias(d, id, a))}>{a} ✕</button>)}
+        </p>
+      )}
       <Tiles active={detail} onPick={(x) => setDetail(detail === x ? null : x)} tiles={[
         { id: "average", value: overall === null ? "–" : `${overall}%`, label: "Average", tint: "!bg-lime/45" },
         { id: "latest", value: latest ? `${latest.percent}%` : "–", label: "Last mark", tint: "!bg-peach/70" },
@@ -89,6 +94,13 @@ export default function StudentProfile() {
           {meetings.map((m, i) => (
             <Item key={m.id} title="Parent meeting" sub={day(m.date)} startOpen={i === 0}>
               <MeetingSummary meeting={m} />
+              <select className="field mt-2" aria-label="Move this meeting to another student" value="" onChange={(e) => {
+                const to = data.students.find((s) => s.id === e.target.value);
+                if (to && confirm(`Move this meeting to ${to.name}?`)) update((d) => moveMeeting(d, m.id, to.id));
+              }}>
+                <option value="">Wrong student? Move to…</option>
+                {data.students.filter((s) => s.id !== id && s.className === student.className && s.section === student.section).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
               <button type="button" className="mt-2 min-h-9 text-xs font-semibold text-red-800 underline" onClick={() => { if (confirm("Delete this meeting summary?")) update((d) => deleteMeeting(d, m.id)); }}>Delete meeting</button>
             </Item>
           ))}

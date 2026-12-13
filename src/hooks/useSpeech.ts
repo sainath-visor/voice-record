@@ -20,7 +20,10 @@ export type VoiceMode = "browser" | "ai" | "none";
  * a recording that is transcribed on the server. `onText` receives finished speech only.
  */
 export function useSpeech(language: string, onText: (text: string) => void, preferAI: boolean) {
-  const also = (useStore().data.settings.languages ?? []).join(",");
+  const { settings, students } = useStore().data;
+  const also = (settings.languages ?? []).join(",");
+  // so the speech service can spell the teacher's own students correctly
+  const names = students.filter((s) => settings.classes.includes(`${s.className}-${s.section}`)).map((s) => s.name).slice(0, 200).join(",");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [interim, setInterim] = useState("");
@@ -125,6 +128,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       body.append("audio", audio);
       body.append("language", language);
       body.append("languages", also);
+      body.append("names", names);
       const res = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(45000) });
       const json = await res.json();
       if (mine !== generation.current) return;
@@ -140,7 +144,7 @@ export function useSpeech(language: string, onText: (text: string) => void, pref
       setError("That recording could not be written down. It is saved, so you can try again or say it once more.");
       if (recogniser()) setMode("browser");
     } finally { if (mine === generation.current) setBusy(false); }
-  }, [language, also]);
+  }, [language, also, names]);
   const retry = useCallback(() => { if (failed.current) send(failed.current); }, [send]);
 
   const startRecording = useCallback(async () => {

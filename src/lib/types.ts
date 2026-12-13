@@ -1,7 +1,9 @@
 
 export type ActivityId = "assessment" | "ptm";
 
-export interface Student { id: string; name: string; className: string; section: string; rollNo: number }
+export interface Student { id: string; name: string; className: string; section: string; rollNo: number;
+  /** other ways the mic has written this name, learnt from the teacher's own taps */
+  aliases?: string[] }
 export interface Assessment { id: string; className: string; section: string; subject: string; title: string; maxMarks: number; date: string }
 export interface AssessmentRecord {
   id: string; assessmentId: string; studentId: string; marks: number | null; absent: boolean;
@@ -22,6 +24,14 @@ export interface Context { className?: string; section?: string; subject?: strin
 export interface HeardStudent {
   spokenName: string; marks: number | null; maxMarks: number | null; absent: boolean;
   strengths: string[]; improvements: string[]; observations: string[]; notes: string[];
+  /** why the teacher must look at this before it can be saved */
+  check?: string;
+  /** said as a correction, so a different mark replaces the earlier one without asking */
+  corrected?: boolean;
+  /** a number heard but not clearly a mark; "Yes" uses it */
+  suggest?: number;
+  /** an earlier, different mark said for the same child with no "sorry" between */
+  earlier?: number;
 }
 
 export type MatchStatus = "confident" | "check" | "unknown";
@@ -32,6 +42,10 @@ export interface Row extends HeardStudent {
   key: string; match: Match;
   /** the AI and the built-in reader heard different marks; the teacher picks */
   conflict?: { rules: number | null; ai: number | null };
+  /** the teacher chose the student by tap or voice */
+  picked?: boolean;
+  /** what was asked before the teacher answered, so the answer can be taken back */
+  was?: { check?: string; conflict?: { rules: number | null; ai: number | null }; marks: number | null };
 }
 
 export type Speaker = "Teacher" | "Parent";

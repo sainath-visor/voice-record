@@ -52,3 +52,17 @@ export function removeStudent(d: Data, id: string): Data {
     drafts: next.drafts.map((draft) => ({ ...draft, rows: draft.rows.map((r) => (r.match.studentId === id ? { ...r, match: { status: "unknown" as const, studentId: null, candidates: [] } } : r)) })),
   };
 }
+
+/** A mark saved on the wrong child is moved, not typed again. Returns a message when it cannot be. */
+export function moveRecord(d: Data, id: string, studentId: string): Data | string {
+  const record = d.records.find((r) => r.id === id);
+  if (!record) return "That result is no longer there.";
+  if (d.records.some((r) => r.assessmentId === record.assessmentId && r.studentId === studentId)) return "That student already has a result for this test.";
+  return { ...d, records: d.records.map((r) => (r.id === id ? { ...r, studentId } : r)) };
+}
+
+export const moveMeeting = (d: Data, id: string, studentId: string): Data =>
+  ({ ...d, meetings: d.meetings.map((m) => (m.id === id ? { ...m, studentId } : m)) });
+
+export const forgetAlias = (d: Data, studentId: string, alias: string): Data =>
+  ({ ...d, students: d.students.map((s) => (s.id === studentId ? { ...s, aliases: s.aliases?.filter((a) => a !== alias) } : s)) });

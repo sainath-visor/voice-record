@@ -43,7 +43,7 @@ export function CardEditor({ draft, row, roster, ai, demo, onSave, onRemove, onS
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/30" onClick={onClose}>
       <form role="dialog" aria-modal="true" aria-labelledby="card-title" onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => { e.preventDefault(); if (!tooHigh) { onSave({ ...card, maxMarks: null, notes: [] }, spoken); onClose(); } }}
+        onSubmit={(e) => { e.preventDefault(); if (!tooHigh) { onSave({ ...card, maxMarks: null, notes: [], check: undefined, conflict: undefined, was: undefined, picked: card.picked || card.match.studentId !== row.match.studentId }, spoken); onClose(); } }}
         className="arrive mx-auto flex max-h-[94vh] w-full max-w-md flex-col rounded-t-3xl bg-cream shadow-2xl">
         <div className="flex items-center justify-between gap-3 px-4 pt-4">
           <h2 className="h2" id="card-title">{name}</h2>

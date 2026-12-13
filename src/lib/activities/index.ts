@@ -2,6 +2,7 @@
 // an entry with its own readiness rule and save step; capture and storage stay the same.
 import type { ActivityId, Data, Draft, Row } from "../types";
 import { rowIssues } from "../nlu/review";
+import { ROLL_NAME } from "../nlu/match";
 import { formatTurns } from "../nlu/conversation";
 
 export interface Activity {
@@ -16,6 +17,25 @@ export interface Activity {
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 /** Keeps the original words beside whatever they produced. */
+/**
+ * Remembers how the mic wrote a name once the teacher has said who it was, so it is not asked again.
+ * A word that is some student's real name is never remembered as another's.
+ */
+function learnNames(data: Data, rows: Row[]): Data["students"] {
+  let students = data.students;
+  for (const r of rows) {
+    const said = r.spokenName.trim().toLowerCase();
+    if (!r.picked || !r.match.studentId || said.length < 3 || ROLL_NAME.test(said)) continue;
+    if (data.students.some((s) => s.name.toLowerCase() === said || s.name.toLowerCase().split(" ")[0] === said)) continue;
+    students = students.map((s) => {
+      const others = (s.aliases ?? []).filter((a) => a !== said);
+      if (s.id === r.match.studentId) return { ...s, aliases: [...others, said] };
+      return s.aliases?.includes(said) ? { ...s, aliases: others } : s;
+    });
+  }
+  return students;
+}
+
 function keepSource(data: Data, draft: Draft, today: string, title: string, studentIds: string[]): Data["sessions"] {
   return [...data.sessions, { id: uid("N"), date: today, kind: draft.kind, title, transcript: [draft.kind === "meeting" ? formatTurns(draft.turns) : draft.transcript, ...(draft.answers.length ? ["", "Added on the summary screen:", ...draft.answers] : [])].join("\n"), general: draft.general, studentIds }];
 }
@@ -97,7 +117,7 @@ const assessment: Activity = {
     return {
       studentIds: ids, remaining,
       message: `Saved ${ids.length} student record${ids.length > 1 ? "s" : ""} for ${subject}, ${title}.`,
-      data: { ...data, assessments, records, sessions: keepSource(data, draft, today, `${subject} · ${title}`, ids) },
+      data: { ...data, students: learnNames(data, ready), assessments, records, sessions: keepSource(data, draft, today, `${subject} · ${title}`, ids) },
     };
   },
 };
@@ -115,7 +135,7 @@ const ptm: Activity = {
   },
   save: (data, draft, today) => {
     const studentId = draft.rows[0].match.studentId!;
-    return { studentIds: [studentId], remaining: null, message: "Meeting summary saved.", data: { ...data, sessions: keepSource(data, draft, today, "Parent meeting", [studentId]), meetings: [...data.meetings, { id: uid("M"), studentId, date: today, ...draft.meeting }] } };
+    return { studentIds: [studentId], remaining: null, message: "Meeting summary saved.", data: { ...data, students: learnNames(data, draft.rows.slice(0, 1)), sessions: keepSource(data, draft, today, "Parent meeting", [studentId]), meetings: [...data.meetings, { id: uid("M"), studentId, date: today, ...draft.meeting }] } };
   },
 };
 

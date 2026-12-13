@@ -87,7 +87,9 @@ describe("a student mentioned twice", () => {
     const first = organise({ ...newDraft("class"), transcript: said }, data);
     const longer = organise({ ...first, transcript: `${first.transcript} Priya got 23.` }, data);
     const again = organise({ ...longer, transcript: longer.transcript.replace("Priya got 23", "Priya got 24"), organised: "", rows: [] }, data);
-    expect(again.rows.map((r) => r.marks)).toEqual([19, 24]);
+    // a new mark with no "sorry" is not chosen for the teacher
+    expect(again.rows.map((r) => r.marks)).toEqual([19, 22]);
+    expect(again.rows[1].conflict).toEqual({ rules: 22, ai: 24 });
   });
 });
 

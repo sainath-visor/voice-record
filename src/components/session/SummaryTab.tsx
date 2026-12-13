@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { answerItem, draftRoster, openItems } from "@/lib/nlu/dialog";
+import { answerItem, draftRoster, openItems, sourceText } from "@/lib/nlu/dialog";
 import { parseContext } from "@/lib/nlu/context";
 import { MEETING_LABELS } from "@/lib/nlu/ptm";
 import { maxFor, rowIssues } from "@/lib/nlu/review";
@@ -40,6 +40,18 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
   const roster = draftRoster(draft, data);
   const student = (r: Row) => (r.match.status === "confident" ? data.students.find((s) => s.id === r.match.studentId) : undefined);
 
+  /** the last card removed here, so a wrong tap can be taken back */
+  const [removed, setRemoved] = useState<{ row: Row; at: number } | null>(null);
+  function remove(r: Row) {
+    setRemoved({ row: r, at: draft.rows.findIndex((x) => x.key === r.key) });
+    edit((d) => ({ ...d, rows: d.rows.filter((x) => x.key !== r.key) }));
+  }
+  function restore() {
+    if (!removed) return;
+    edit((d) => ({ ...d, rows: [...d.rows.slice(0, removed.at), removed.row, ...d.rows.slice(removed.at)] }));
+    setRemoved(null);
+  }
+
   const setRow = (key: string, change: Partial<Row>) => edit((d) => ({ ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...change } : r)) }));
 
   /** add, change or remove one line in any list */
@@ -50,12 +62,24 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
     onDelete: index < 0 ? undefined : () => save(list.filter((_, i) => i !== index)),
   });
 
+  /** the whole class list, for when none of the offered names is right */
+  function pickAnyone(r: Row) {
+    ask({
+      title: "Which student?", pickFrom: roster, sample: demo ? "Priya Nair" : undefined,
+      onSubmit: (v) => {
+        const found = roster.find((x) => x.name.toLowerCase() === v.replace(/[.]/g, "").toLowerCase());
+        if (found) setRow(r.key, { picked: true, match: { status: "confident", studentId: found.id, candidates: [found.id, ...r.match.candidates.filter((id) => id !== found.id)] } });
+        return Boolean(found);
+      },
+    });
+  }
+
+  /** takes a chosen name back off the card and asks again */
+  const askAgain = (r: Row) => setRow(r.key, { picked: false, match: { status: "check", studentId: null, candidates: r.match.candidates } });
+
   function changeStudent(r: Row) {
     if (items.some((q) => q.rowKey === r.key && q.kind === "who")) return onGap();
-    ask({
-      title: "Change student", pickFrom: roster, sample: demo ? "Priya Nair" : undefined,
-      onSubmit: (v) => { const s = roster.find((x) => x.name.toLowerCase() === v.replace(/[.]/g, "").toLowerCase()); if (s) setRow(r.key, { match: { status: "confident", studentId: s.id, candidates: [s.id] } }); return Boolean(s); },
-    });
+    pickAnyone(r);
   }
 
   /** students added from a card in this sitting, so one tap can be taken back */
@@ -132,6 +156,9 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
 
   return (
     <div className="space-y-3">
+      {/[\u0980-\u0DFF\u0600-\u06FF]/.test(sourceText(draft)) && (
+        <p className="note-warn text-sm" role="alert">Voca cannot read this script yet. Your words are kept in the transcript. Say it again in English, Hindi or Hinglish.</p>
+      )}
       {draft.kind === "class" ? (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -152,7 +179,7 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
             const problem = mine.find((q) => q.kind === "marks" && q.id.startsWith("fix-"));
             const who = mine.find((q) => q.kind === "who");
             const duplicate = rowIssues(r, draft.rows, c).find((i) => i.text.includes("twice"));
-            const label = s?.name ?? r.spokenName;
+            const label = s?.name ?? (r.spokenName || "Name not heard");
             const fresh = added.find((x) => x.rowKey === r.key && x.id === s?.id);
             const empty = SECTIONS.every(([key]) => !r[key].length);
             return (
@@ -162,7 +189,9 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{label}</p>
                     {s ? <p className="text-xs text-black/50">Roll {s.rollNo}</p>
-                      : <button type="button" onClick={onGap} className="min-h-8 text-left text-xs font-semibold text-amber-800 underline">{who?.question ?? "Please check"}</button>}
+                      : <p className="text-xs font-semibold text-amber-800">{who?.question ?? "Please check"}</p>}
+                    {s && <button type="button" onClick={() => (r.picked ? askAgain(r) : pickAnyone(r))} className="min-h-7 text-left text-xs text-black/55 underline">
+                      {!r.picked ? "Change student" : r.spokenName ? `Heard “${r.spokenName}” · Change` : "Name not heard · Change"}</button>}
                   </div>
                   <button type="button" onClick={() => (mine.some((q) => q.kind === "marks") ? onGap() : onCard(r.key))} aria-label={`Marks for ${label}`}
                     className={`min-h-12 min-w-16 rounded-xl px-2 text-center ${problem || (!r.absent && r.marks === null && mine.some((q) => q.kind === "marks")) ? gap : "border border-black/5 bg-white/80"}`}>
@@ -170,11 +199,13 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                     {!r.absent && <span className="text-xs text-black/45">/{maxFor(r, c) ?? "?"}</span>}
                   </button>
                 </div>
-                {who && who.options.some((o) => o.value !== "remove") && (
+                {who && (
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label={who.question}>
                     {who.options.filter((o) => o.value !== "remove").map((o) => (
                       <button type="button" key={o.value} className="chip !min-h-9 !text-xs" onClick={() => edit((d) => answerItem(d, data, who, o.value) ?? d)}>{o.label}</button>
                     ))}
+                    <button type="button" className="chip !min-h-9 !text-xs" onClick={() => pickAnyone(r)}>{who.options.some((o) => o.value !== "remove") ? "Someone else" : "Choose student"}</button>
+                    <button type="button" className="chip !min-h-9 !text-xs text-red-800" onClick={() => remove(r)}>Remove</button>
                   </div>
                 )}
                 {fresh && s && (
@@ -191,12 +222,26 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
                   <div className="note-warn flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`Pick the mark for ${label}`}>
                     <span>Which mark is right?</span>
                     {[r.conflict.rules, r.conflict.ai].filter((v) => v !== null).map((v) => (
-                      <button type="button" key={v} className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { marks: v, conflict: undefined })}>{v}</button>
+                      <button type="button" key={v} className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { marks: v, conflict: undefined, check: undefined, notes: [], was: { conflict: r.conflict, check: r.check, marks: r.marks } })}>{v}</button>
                     ))}
                   </div>
                 )}
+                {r.check && !r.conflict && (
+                  <div className="note-warn space-y-1.5 text-xs" role="group" aria-label={`Check ${label}`}>
+                    <p>{r.check}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" className="chip !min-h-8 !text-xs" onClick={() => setRow(r.key, { check: undefined, notes: [], marks: r.suggest ?? r.marks, was: { check: r.check, marks: r.marks } })}>Yes, it&apos;s right</button>
+                      <button type="button" className="chip !min-h-8 !text-xs" onClick={() => onCard(r.key)}>Change</button>
+                      <button type="button" className="chip !min-h-8 !text-xs text-red-800" onClick={() => remove(r)}>Remove</button>
+                    </div>
+                  </div>
+                )}
+                {r.was && !r.check && !r.conflict && (
+                  <p className="flex items-center gap-3 rounded-xl bg-lime/45 px-2.5 py-1 text-xs" role="status">Confirmed
+                    <button type="button" className="min-h-8 font-semibold underline" onClick={() => setRow(r.key, { ...r.was, was: undefined })}>Undo</button></p>
+                )}
                 {problem && <p className="text-xs font-medium text-amber-800">{problem.question}</p>}
-                {duplicate && <p className="note-block">{duplicate.text}</p>}
+                {duplicate && <p className="note-block">{duplicate.text} <button type="button" className="font-semibold underline" onClick={() => remove(r)}>Remove this card</button></p>}
                 {r.notes.map((n) => <p key={n} className="text-xs text-amber-800">{n}</p>)}
                 {SECTIONS.map(([key, title, tone]) => r[key].length > 0 && (
                   <button type="button" key={key} onClick={() => onCard(r.key)} className="flex w-full items-start gap-2 text-left">
@@ -210,6 +255,10 @@ export function SummaryTab({ draft, edit, ask, onCard, onShow, onGap, demo }: Pr
               </article>
             );
           })}
+          {removed && (
+            <p className="item flex items-center justify-between px-3 py-1 text-sm" role="status">Removed {removed.row.spokenName || "the card with no name"}
+              <button type="button" className="min-h-9 font-semibold underline" onClick={restore}>Undo</button></p>
+          )}
           {!draft.rows.length && <p className="item p-3 text-sm text-black/55">No student was named. Continue the transcript, for example “Rahul got 18”.</p>}
         </>
       ) : (

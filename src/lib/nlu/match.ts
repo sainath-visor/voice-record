@@ -44,26 +44,42 @@ const firstName = (n: string) => n.split(" ")[0];
 /** A child referred to by number. Kept as the name until the class is known. */
 export const ROLL_NAME = /^roll (?:number |no )?(\d{1,3})$/i;
 
+/** Two names a recogniser could easily write for each other: Aman and Amaan, Ananya and Anaya. */
+const alike = (a: string, b: string) => soundKey(a) === soundKey(b) || similarity(a, b) >= 0.95;
+
+/**
+ * A student is chosen without asking only when what was said is their name, sounds exactly like it,
+ * or is something the teacher has already confirmed for them. Anything merely close is asked.
+ */
 export function matchName(spoken: string, roster: Student[]): Match {
   const s = spoken.trim().toLowerCase();
+  const sure = (id: string): Match => ({ status: "confident", studentId: id, candidates: [id] });
+  const ask = (ids: string[]): Match => ({ status: "check", studentId: null, candidates: ids.slice(0, 4) });
+  const none = (ids: string[] = []): Match => ({ status: "unknown", studentId: null, candidates: ids });
   const roll = s.match(ROLL_NAME);
   if (roll) {
     const hit = roster.filter((r) => r.rollNo === Number(roll[1]));
-    return hit.length === 1 ? { status: "confident", studentId: hit[0].id, candidates: [hit[0].id] } : { status: "unknown", studentId: null, candidates: [] };
+    return hit.length === 1 ? sure(hit[0].id) : none();
   }
-  const exact = roster.filter((r) => r.name.toLowerCase() === s || firstName(r.name).toLowerCase() === s);
-  if (exact.length === 1) return { status: "confident", studentId: exact[0].id, candidates: [exact[0].id] };
-  if (exact.length > 1) return { status: "check", studentId: null, candidates: exact.map((r) => r.id) };
-
+  if (!s) return none();
   const full = s.includes(" ");
-  const scored = roster
-    .map((r) => ({ id: r.id, score: similarity(s, full ? r.name : firstName(r.name)) }))
-    .sort((a, b) => b.score - a.score);
-  const [best, second] = scored;
-  if (!best || best.score < 0.82) return { status: "unknown", studentId: null, candidates: [] };
-  const close = scored.filter((c) => c.score >= 0.8 && best.score - c.score < 0.06).slice(0, 4);
-  if (best.score >= 0.93 && (!second || best.score - second.score >= 0.06))
-    return { status: "confident", studentId: best.id, candidates: [best.id] };
-  // A likely but inexact match is pre-selected for the teacher to verify. Near-ties are not.
-  return { status: "check", studentId: close.length === 1 ? best.id : null, candidates: close.map((c) => c.id) };
+  const called = (r: Student) => (full ? r.name : firstName(r.name)).toLowerCase();
+
+  const exact = roster.filter((r) => r.name.toLowerCase() === s || firstName(r.name).toLowerCase() === s);
+  if (exact.length > 1) return ask(exact.map((r) => r.id));
+  if (exact.length === 1) {
+    if (full) return sure(exact[0].id);
+    const twins = roster.filter((r) => r.id !== exact[0].id && alike(firstName(r.name), s));
+    return twins.length ? ask([exact[0].id, ...twins.map((r) => r.id)]) : sure(exact[0].id);
+  }
+  const learnt = roster.filter((r) => r.aliases?.includes(s));
+  if (learnt.length === 1) return sure(learnt[0].id);
+  const sounds = roster.filter((r) => soundKey(called(r)) === soundKey(s));
+  if (sounds.length) return sounds.length === 1 ? sure(sounds[0].id) : ask(sounds.map((r) => r.id));
+
+  const scored = roster.map((r) => ({ id: r.id, score: similarity(s, called(r)) })).sort((a, b) => b.score - a.score);
+  const best = scored[0]?.score ?? 0;
+  if (best >= 0.82) return ask(scored.filter((c) => c.score >= 0.8 && best - c.score < 0.1).map((c) => c.id));
+  // not on this list, but the teacher may still recognise one of these
+  return none(scored.filter((c) => c.score >= 0.7).slice(0, 3).map((c) => c.id));
 }

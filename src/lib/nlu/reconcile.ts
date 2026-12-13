@@ -9,7 +9,8 @@ export function reconcile(draft: Draft, ai: { context: Context; heard: HeardStud
   if (!draft.rows.length) return { ...draft, context, rows: theirs, engine: "ai" };
   const rows: Row[] = draft.rows.map((row) => {
     const other = theirs.find((r) => (row.match.studentId && r.match.studentId === row.match.studentId) || r.spokenName.toLowerCase() === row.spokenName.toLowerCase());
-    if (!other) return row;
+    // the AI heard other students but gave this one no mark: it may have been taken back
+    if (!other) return ai.heard.length && row.marks !== null ? { ...row, check: row.check ?? "Please check this student's mark." } : row;
     const next: Row = { ...row,
       strengths: row.strengths.length ? row.strengths : other.strengths,
       improvements: row.improvements.length ? row.improvements : other.improvements,

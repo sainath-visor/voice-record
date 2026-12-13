@@ -1,7 +1,9 @@
 import type { Student } from "../types";
 import { similarity } from "./match";
 
-export interface Segment { spokenName: string; text: string }
+export interface Segment { spokenName: string; text: string;
+  /** a "sorry" or "actually" just before the name */
+  afterCue?: boolean }
 
 // Words that can sit next to "scored" or "is" but are never a student's name.
 const STOP = new Set(("a an the and but also he she they his her their him them it its is are was were has have had who whom which that this these those today yesterday " +
@@ -11,7 +13,7 @@ const STOP = new Set(("a an the and but also he she they his her their him them 
   "parent parents mother father meeting spoke talked discussion teacher sir madam mam ptm concern concerns follow action feedback progress " +
   "ke ko ne ki ka hai hain tha thi mein me se aur lekin magar par bhi toh yeh woh uska uski unka usne accha achha acha acchi achhi bahut kamzor aaye aaya mile mila " +
   "algebra geometry fractions grammar reading writing handwriting spelling comprehension arithmetic physics chemistry biology history geography civics he's she's keep keeps overall also however " +
-  "nahi nahin haan bas " +
+  "nahi nahin haan bas kiya kiye diya liya correction wait make change scratch galti " +
   "mean upon been papa mummy else sabko sab sabhi everybody kaha bola said says there here present remove delete swap change " +
   "only just full almost about around roll " +
   "solving problem skills concept concepts participation attention focus practice practise more really quite").split(" "));
@@ -35,7 +37,7 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
     const { word, start } = tokens[i];
     let end = tokens[i].end;
     const lower = word.toLowerCase();
-    if (lower.length < 3 || STOP.has(lower) || (skip.has(lower) && !firsts.has(lower))) continue;
+    if (lower.length < 3 || (STOP.has(lower) && !firsts.has(lower)) || (skip.has(lower) && !firsts.has(lower))) continue;
     const exact = firsts.has(lower);
     const next = tokens[i + 1];
     let name = word;
@@ -44,6 +46,13 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
       const nl = next.word.toLowerCase();
       const fuzzySurname = !STOP.has(nl) && /^[A-Z]/.test(next.word) && [...surnames].some((s) => similarity(s, nl) >= 0.9);
       if (surnames.has(nl) || fuzzySurname) { name = `${word} ${next.word}`; end = next.end; hasSurname = true; }
+    }
+    // "better than Priya", "helps Priya": spoken about, not the student being marked
+    if (/\b(?:than|helps?|helping|like|beats?|from)\s+$/i.test(text.slice(0, start)) || /^\s+se\s+(?:better|accha|achha|zyada|kam)\b/i.test(text.slice(end))) continue;
+    // a first name with a surname nobody has, such as "Rahul Verma", is asked about as one name
+    if (!hasSurname && exact && next && /^\s+$/.test(text.slice(end, next.start)) && /^[A-Z][a-z]{2,}$/.test(next.word)
+      && !STOP.has(next.word.toLowerCase()) && !firsts.has(next.word.toLowerCase()) && TRIGGER.test(text.slice(next.end))) {
+      name = `${word} ${next.word}`; end = next.end; hasSurname = true;
     }
     const triggered = TRIGGER.test(text.slice(end));
     const startsSentence = /(^|[.!?]\s*)$/.test(text.slice(0, start));
@@ -58,6 +67,7 @@ export function findSegments(text: string, roster: Student[], ignore: string[] =
   mentions.sort((a, b) => a.start - b.start);
   const segments = mentions.map((m, i) => ({
     spokenName: m.name,
+    afterCue: /\b(?:sorry|actually|no wait|i mean|correction)\b[\s,.]*$/i.test(text.slice(0, m.start)),
     text: text.slice(m.end, mentions[i + 1]?.start ?? text.length).trim(),
   }));
   return { header: mentions.length ? text.slice(0, mentions[0].start) : text, segments };

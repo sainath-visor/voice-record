@@ -44,7 +44,7 @@ describe("how teachers really say it", () => {
   });
 
   it("flags a number it did not use", () => {
-    expect(card("Rahul did well in 17 overall.", "Rahul").notes.join()).toContain("17");
+    expect(card("Rahul did well in 17 overall.", "Rahul").check).toContain("17");
   });
 
   it("keeps the total said up front", () => {

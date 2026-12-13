@@ -9,10 +9,10 @@ export const MEETING_LABELS: Record<keyof MeetingFields, string> = {
 
 // Order matters: the most specific intent is tested first.
 const RULES: [keyof MeetingFields, RegExp][] = [
-  ["followUps", /\b(follow[\s-]?up|meet again|next meeting|review (?:again|after|in)|check (?:again|back)|will call|after (?:\d+|two|a) (?:weeks?|months?)|next (?:week|month)|agle (?:hafte|mahine))\b/i],
+  ["followUps", /\b(follow[\s-]?up|meet again|next meeting|review (?:again|after|in)|check (?:again|back)|will call|after (?:\d+|two|a) (?:weeks?|months?)|next (?:week|month)|agle (?:hafte|mahine)|phir (?:milenge|baat karenge))\b/i],
   ["actions", /\b(agreed|we decided|decided to|will (?:ensure|make sure|practi[cs]e|spend|monitor|help|give|send|check|sit|share|limit|attend)|plan is|tay (?:kiya|hua)|karenge|karengi)\b/i],
-  ["concerns", /\b(concern\w*|worried|worry|complain\w*|problem|issue|(?:mother|father|parents?|they|she|he) (?:said|mentioned|feels?|told me)|chinta|pareshan|shikayat|screen time|mobile|tension)\b/i],
-  ["feedback", /\b(i (?:told|said|suggested|advised|explained|recommended|shared|informed)|suggest\w*|advis\w*|recommend\w*|should|needs? to|maine (?:kaha|bataya)|salah)\b/i],
+  ["concerns", /\b(concern\w*|worried|worry|complain\w*|problem|issue|(?:mother|father|parents?|mummy|papa|they|she|he) (?:said|mentioned|feels?|told me|ne (?:kaha|bataya))|unhone (?:kaha|bataya)|dhyan nahi|padh\w* nahi|chinta|pareshan|shikayat|screen time|mobile|tension)\b/i],
+  ["feedback", /\b(i (?:have )?(?:told|said|suggest(?:ed)?|advised?|explained|recommend(?:ed)?|shared|informed)|suggest\w*|advis\w*|recommend\w*|should|needs? to|maine (?:kaha|bataya)|salah)\b/i],
   ["strengths", /\b(good at|strong|excellent|great|talented|confident|creative|enjoys|accha|achha|acchi|badhiya)\b/i],
 ];
 

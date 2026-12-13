@@ -13,7 +13,7 @@ import { NoteScreen } from "@/components/session/NoteScreen";
 import { useDemo } from "@/hooks/useDemo";
 import { useServerAI } from "@/hooks/useServerAI";
 import { useSpeech } from "@/hooks/useSpeech";
-import { ACTIVITIES } from "@/lib/activities";
+import { ACTIVITIES, savePlan } from "@/lib/activities";
 import { DEMO_FLOWS, demoRounds } from "@/lib/demo";
 import { rosterFor } from "@/lib/nlu";
 import { describeChanges } from "@/lib/nlu/changes";
@@ -161,7 +161,10 @@ export default function Home() {
     let result = organise(note, data);
     const shown = new Promise((r) => setTimeout(r, 1800));
     if (!draft.organised) setUnderstanding({ words: sourceText(draft), picked: pickUp(note, data) });
-    if (extract && !demoNote) {
+    // only the hard ones: a meeting, or a note the built-in reader could not finish on its own
+    const hard = note.kind === "meeting" || !result.rows.length || savePlan(result).held.length > 0
+      || result.rows.some((r) => !r.absent && r.marks === null) || result.general.some((g) => g.startsWith("Not added"));
+    if (extract && !demoNote && hard) {
       // richer reading when a key is set; the built-in result stays if it fails
       setFinishing(true);
       try {

@@ -10,11 +10,14 @@ import { hasAnySttKey, sttOrder, type SttProvider } from "@/lib/stt";
 const PROMPT =
   "Transcribe this Indian school teacher's speech exactly, in Latin script (write Hindi as Hinglish, and other Indian languages in Latin letters too). Output only the words spoken. If there is no speech, output nothing.";
 
-async function transcribeGemini(audio: Blob, language: string, spoken: string[]): Promise<string> {
+/** A spelling hint only. A service must never swap what was said for a listed name. */
+const hint = (names: string[]) => (names.length ? ` Students in these classes, for spelling only: ${names.join(", ")}. Write the name that was actually said, even if it is not listed or is only close to a listed one.` : "");
+
+async function transcribeGemini(audio: Blob, language: string, spoken: string[], names: string[]): Promise<string> {
   const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
   return askGemini([
     { inlineData: { mimeType: (audio.type || "audio/webm").split(";")[0], data } },
-    { text: `${PROMPT} Preferred language: ${language}.${spoken.length ? ` The teacher may mix: ${spoken.join(", ")}.` : ""}` },
+    { text: `${PROMPT} Preferred language: ${language}.${spoken.length ? ` The teacher may mix: ${spoken.join(", ")}.` : ""}${hint(names)}` },
   ]);
 }
 
@@ -33,7 +36,7 @@ async function transcribeDeepgram(audio: Blob, language: string): Promise<string
   return (json?.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "").trim();
 }
 
-async function transcribeWhisper(audio: Blob, language: string): Promise<string> {
+async function transcribeWhisper(audio: Blob, language: string, _spoken: string[], names: string[]): Promise<string> {
   const key = process.env.OPENAI_API_KEY!;
   // Whisper uses ISO-639-1 two-letter codes; strip region suffix for safety
   const lang = language.split("-")[0];
@@ -41,6 +44,7 @@ async function transcribeWhisper(audio: Blob, language: string): Promise<string>
   form.append("file", audio, `audio.${(audio.type || "audio/webm").split("/")[1]?.split(";")[0] ?? "webm"}`);
   form.append("model", process.env.OPENAI_WHISPER_MODEL || "whisper-1");
   form.append("language", lang);
+  if (names.length) form.append("prompt", names.join(", "));
   const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
@@ -85,7 +89,7 @@ async function transcribeCustom(audio: Blob, language: string): Promise<string> 
   return (json?.text ?? "").trim();
 }
 
-const RUN: Record<SttProvider, (audio: Blob, language: string, spoken: string[]) => Promise<string>> = {
+const RUN: Record<SttProvider, (audio: Blob, language: string, spoken: string[], names: string[]) => Promise<string>> = {
   gemini: transcribeGemini, sarvam: transcribeSarvam, elevenlabs: transcribeElevenLabs,
   deepgram: transcribeDeepgram, whisper: transcribeWhisper, custom: transcribeCustom,
 };
@@ -113,10 +117,12 @@ export async function POST(req: Request) {
   const language = offered(asked) ? asked : "en-IN";
   const spoken = LANGUAGES.filter((l) => String(form!.get("languages")).split(",").includes(l.code)).map((l) => l.label);
 
+  const names = String(form!.get("names") ?? "").split(",").map((n) => n.replace(/[^\p{L}\p{M}' ]/gu, "").trim().slice(0, 40)).filter(Boolean).slice(0, 200);
+
   // the chosen service first, then any other that is ready, so one outage does not stop the teacher
   for (const name of sttOrder()) {
     try {
-      return Response.json({ text: await RUN[name](audio, language, spoken) });
+      return Response.json({ text: await RUN[name](audio, language, spoken, names) });
     } catch (e) {
       console.error(name, e);
     }

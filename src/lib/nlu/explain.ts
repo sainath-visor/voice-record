@@ -2,7 +2,6 @@
 import type { Data, Draft, Row } from "../types";
 import { draftRoster, sourceText } from "./dialog";
 import { normalise } from "./index";
-import { similarity } from "./match";
 import { prepare } from "./prepare";
 import { rowIssues } from "./review";
 import { findSegments } from "./segment";
@@ -18,10 +17,9 @@ export function explain(draft: Draft, data: Data) {
   const steps: Step[] = draft.rows.map((row) => {
     const student = data.students.find((s) => s.id === row.match.studentId);
     const exact = student && [student.name, student.name.split(" ")[0]].some((n) => n.toLowerCase() === row.spokenName.toLowerCase());
-    const score = student ? Math.round(similarity(row.spokenName, row.spokenName.includes(" ") ? student.name : student.name.split(" ")[0]) * 100) : 0;
-    const match = row.match.status === "unknown" ? "No one on the class list sounds close enough"
-      : !student ? `${row.match.candidates.length} students fit, so none is picked`
-      : `${student.name} (${exact ? "exact name" : `${score}% alike`})`;
+    const match = row.picked && student ? `${student.name} (you chose)`
+      : student ? `${student.name} (${exact ? "exact name" : "sounds the same"})`
+      : row.match.status === "unknown" ? "No one on the class list sounds close enough" : "Not sure who this is, so you are asked";
     const block = rowIssues(row, draft.rows, draft.context).find((i) => i.level === "block");
     return { heard: row.spokenName, part: parts(row) || "(from an earlier or added sentence)", match, decision: block || !row.match.studentId ? `Held: ${block?.text ?? "student not chosen"}` : "Ready to save" };
   });

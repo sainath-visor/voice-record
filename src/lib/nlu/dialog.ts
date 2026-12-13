@@ -14,7 +14,7 @@ import { findSegments } from "./segment";
 
 export interface Option { label: string; value: string }
 export interface Question {
-  id: string; kind: "slot" | "who" | "marks" | "step"; slot?: Slot; rowKey?: string;
+  id: string; kind: "slot" | "who" | "marks" | "step" | "check"; slot?: Slot; rowKey?: string;
   /** meeting sections worth asking about; the teacher may skip them */
   step?: "actions" | "followUps";
   question: string; options: Option[];
@@ -54,7 +54,7 @@ export function classFromNames(names: string[], data: Data, className?: string):
       const roster = rosterFor(data.students, { className: cls, section });
       const isExact = (n: string) => roster.some((s) => s.name.toLowerCase() === n.toLowerCase() || first(s.name).toLowerCase() === n.toLowerCase());
       const exact = names.filter(isExact).length;
-      const near = names.filter((n) => !isExact(n) && matchName(n, roster).status === "confident").length;
+      const near = names.filter((n) => !isExact(n) && roster.some((s) => similarity(n, first(s.name)) >= 0.93)).length;
       return { className: cls, section, exact, near };
     });
   // exact names decide. Near spellings ("Neha" and "Sneha") only count when nothing is exact anywhere.
@@ -77,7 +77,7 @@ function generalNotes(text: string, roster: Student[], subjects: string[]): stri
   // said after a student's name, it is still about the class
   const later = normalise(text).slice(header.length).split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) => isClassRemark(s, roster));
   return union(later, header.split(/[.!?]+(?!\d)\s*/).map((s) => s.trim()).filter((s) =>
-    s.split(/\s+/).length >= 4 && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s)));
+    s.split(/\s+/).length >= 4 && !/\b(?:about|by|with|to|for|of|from|sirf|sirph)$/i.test(s) && !Object.keys(parseContext(s, subjects)).length && !/\b(out of|today i|i (?:have )?(?:evaluated|checked|corrected))\b/i.test(s)));
 }
 
 const union = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.some((y) => y.toLowerCase() === x.toLowerCase()))];
@@ -87,11 +87,16 @@ function mergeRows(rows: Row[], heard: HeardStudent[], roster: Student[]): Row[]
   const out = [...rows];
   for (const h of heard) {
     const fresh = toRow(h, roster);
-    const at = out.findIndex((r) => (fresh.match.studentId && r.match.studentId === fresh.match.studentId) || r.spokenName.toLowerCase() === h.spokenName.toLowerCase());
+    const at = !h.spokenName ? -1 : out.findIndex((r) => r.spokenName.toLowerCase() === h.spokenName.toLowerCase()
+      || (fresh.match.status === "confident" && r.match.status === "confident" && r.match.studentId === fresh.match.studentId));
     if (at < 0) { out.push(fresh); continue; }
     const r = out[at];
-    const changed = r.marks !== null && h.marks !== null && r.marks !== h.marks ? [`Two marks were said (${r.marks}, then ${h.marks}). Using ${h.marks}.`] : [];
-    out[at] = { ...r, conflict: h.marks !== null || h.absent ? undefined : r.conflict, marks: h.marks ?? r.marks, maxMarks: h.maxMarks ?? r.maxMarks, absent: h.absent || (h.marks === null && r.absent),
+    const differs = r.marks !== null && h.marks !== null && r.marks !== h.marks;
+    // two different marks with no "sorry" between them: the teacher picks, we do not
+    const conflict = differs && !h.corrected ? { rules: r.marks, ai: h.marks } : fresh.conflict ?? (h.marks !== null || h.absent ? undefined : r.conflict);
+    const changed = differs && h.corrected ? [`Two marks were said (${r.marks}, then ${h.marks}). Using ${h.marks}.`] : [];
+    out[at] = { ...r, conflict, check: h.check ?? (h.marks !== null || h.absent ? undefined : r.check),
+      marks: conflict ? r.marks : h.marks ?? r.marks, maxMarks: h.maxMarks ?? r.maxMarks, absent: h.absent || (h.marks === null && r.absent),
       strengths: union(r.strengths, h.strengths), improvements: union(r.improvements, h.improvements), observations: union(r.observations, h.observations), notes: union(r.notes.filter((n) => !changed.length || !n.startsWith("Two marks")), [...h.notes, ...changed]) };
   }
   return out;
@@ -168,6 +173,7 @@ export function openItems(d: Draft, data: Data): Question[] {
     if (!c.maxMarks && d.rows.some((r) => r.marks !== null && r.maxMarks === null)) items.push(slotItem("maxMarks", "Total marks", ["10", "20", "25", "50", "80", "100"]));
   }
   for (const r of d.rows) if (r.match.status !== "confident") items.push(whoItem(r, d, roster));
+  for (const r of d.rows) if (r.check || r.conflict) items.push(checkItem(r, roster));
   if (d.kind === "meeting") {
     const hasTalk = Object.values(d.meeting).some((v) => v.length);
     const steps = [["actions", "Agreed action"], ["followUps", "Follow-up"]] as const;
@@ -178,7 +184,7 @@ export function openItems(d: Draft, data: Data): Question[] {
 
   const marked = d.rows.some((r) => r.marks !== null);
   for (const r of d.rows) {
-    if (r.absent || d.skipped.includes(r.key)) continue;
+    if (r.absent || r.check || r.conflict || d.skipped.includes(r.key)) continue;
     const name = first(roster.find((s) => s.id === r.match.studentId)?.name ?? r.spokenName);
     const max = maxFor(r, d.context);
     const total = d.context.maxMarks;
@@ -194,14 +200,21 @@ export function openItems(d: Draft, data: Data): Question[] {
   return items;
 }
 
+function checkItem(r: Row, roster: Student[]): Question {
+  const name = first(roster.find((s) => s.id === r.match.studentId)?.name ?? r.spokenName);
+  const marks = r.conflict ? [r.conflict.rules, r.conflict.ai].filter((v): v is number => v !== null) : [];
+  return { id: `check-${r.key}`, kind: "check", rowKey: r.key, question: r.conflict ? `Which mark for ${name}?` : `Check ${name}`,
+    options: r.conflict ? marks.map((m) => ({ label: String(m), value: String(m) })) : opts("Yes, it's right", "Remove") };
+}
+
 function whoItem(r: Row, d: Draft, roster: Student[]): Question {
   const candidates = roster.filter((s) => r.match.candidates.includes(s.id));
   const base = { id: `who-${r.key}`, kind: "who" as const, rowKey: r.key };
   const leave: Option[] = d.kind === "meeting" ? [] : [{ label: "Remove", value: "remove" }];
   const person = (s: Student) => ({ label: `${s.name} · Roll ${s.rollNo}`, value: s.name });
-  if (candidates.length === 1) return { ...base, question: `Is “${r.spokenName}” ${candidates[0].name}?`, options: [person(candidates[0]), ...leave], pickFrom: roster };
-  if (candidates.length > 1) return { ...base, question: `Which ${r.spokenName}?`, options: [...candidates.map(person), ...leave] };
-  return { ...base, question: r.spokenName ? `“${r.spokenName}” is not in this class` : "Which student was this about?", options: leave, pickFrom: roster };
+  if (candidates.length === 1 && r.match.status === "check") return { ...base, question: `Is “${r.spokenName}” ${candidates[0].name}?`, options: [person(candidates[0]), ...leave], pickFrom: roster };
+  if (candidates.length > 1 && r.match.status === "check") return { ...base, question: `Which ${r.spokenName}?`, options: [...candidates.map(person), ...leave] };
+  return { ...base, question: r.spokenName ? `“${r.spokenName}” is not in this class` : "Which student was this about?", options: [...candidates.map(person), ...leave], pickFrom: roster };
 }
 
 // ---------------------------------------------------------------- filling
@@ -250,17 +263,24 @@ export function answerItem(d: Draft, data: Data, q: Question, answer: string): D
   if (q.kind === "who") {
     if (SKIP.test(text) && d.kind === "class") return { ...d, rows: d.rows.filter((r) => r.key !== row.key) };
     const student = pickStudent(text, row, draftRoster(d, data));
-    return student && { ...d, rows: patch({ match: { status: "confident", studentId: student.id, candidates: [student.id] } }) };
+    return student && { ...d, rows: patch({ picked: true, match: { status: "confident", studentId: student.id, candidates: [student.id, ...row.match.candidates.filter((c) => c !== student.id)] } }) };
   }
-  if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, row.key], rows: patch({ conflict: undefined, marks: null, maxMarks: null, notes: [] }) };
+  if (q.kind === "check") {
+    const was = { check: row.check, conflict: row.conflict, marks: row.marks };
+    if (/\b(remove|delete|hata)\b/i.test(text)) return { ...d, rows: d.rows.filter((r) => r.key !== row.key) };
+    const n = text.match(/\d{1,3}(?:\.\d)?/);
+    if (n) return { ...d, rows: patch({ was, check: undefined, conflict: undefined, marks: Number(n[0]), absent: false, notes: [] }) };
+    return YES.test(text) && !row.conflict ? { ...d, rows: patch({ was, check: undefined, notes: [], marks: row.suggest ?? row.marks }) } : null;
+  }
+  if (SKIP.test(text)) return { ...d, skipped: [...d.skipped, row.key], rows: patch({ check: undefined, conflict: undefined, marks: null, maxMarks: null, notes: [] }) };
   const heard = extractStudent(row.spokenName, text);
-  if (heard.absent) return { ...d, rows: patch({ conflict: undefined, absent: true, marks: null, maxMarks: null, notes: [] }) };
+  if (heard.absent) return { ...d, rows: patch({ check: undefined, conflict: undefined, absent: true, marks: null, maxMarks: null, notes: [] }) };
   if (/\d\s*(?:or|ya)\s+\d/i.test(text)) return null;
   const bare = text.match(/\d{1,3}(?:\.\d)?/);
   const marks = heard.marks ?? (bare ? Number(bare[0]) : null);
   const max = d.context.maxMarks ?? row.maxMarks;
   if (marks === null || (max && marks > max)) return null;
-  return { ...d, rows: patch({ conflict: undefined, marks, maxMarks: null, absent: false, notes: [] }) };
+  return { ...d, rows: patch({ check: undefined, conflict: undefined, marks, maxMarks: null, absent: false, notes: [] }) };
 }
 
 /** Does this part of a sentence clearly answer this gap? Stricter than a direct answer. */
@@ -288,6 +308,7 @@ function answers(clause: string, q: Question, d: Draft, data: Data): Draft | nul
       text.toLowerCase().includes(s.name.toLowerCase()) || (candidates.length > 1 && text.toLowerCase().split(/\W+/).includes(s.name.split(" ").slice(1).join(" ").toLowerCase())));
     return named.length === 1 ? answerItem(d, data, q, named[0].name) : null;
   }
+  if (q.kind === "check") return called ? answerItem(d, data, q, text.replace(new RegExp(`\\b${row.spokenName}\\b`, "i"), "").trim()) : null;
   if (!called || !/\d|absent|skip/i.test(text)) return null;
   return answerItem(d, data, q, text.replace(new RegExp(`\\b${row.spokenName}\\b`, "i"), ""));
 }
