@@ -8,7 +8,7 @@ import { hasAnySttKey, sttOrder, type SttProvider } from "@/lib/stt";
 // ---------------------------------------------------------------------------
 
 const PROMPT =
-  "Transcribe this Indian school teacher's speech exactly, in Latin script (write Hindi as Hinglish, and other Indian languages in Latin letters too). Output only the words spoken. If there is no speech, output nothing.";
+  "Write down this Indian school teacher's speech in English. The teacher may speak any language or mix them: translate everything that is not English into simple English, sentence by sentence. Do not summarise, add or drop anything. Keep every name as it was said, in Latin letters, and every number in digits. If the teacher corrects themselves, keep both what was first said and the correction. Output only the words. If there is no speech, output nothing.";
 
 /** A spelling hint only. A service must never swap what was said for a listed name. */
 const hint = (names: string[]) => (names.length ? ` Students in these classes, for spelling only: ${names.join(", ")}. Write the name that was actually said, even if it is not listed or is only close to a listed one.` : "");
